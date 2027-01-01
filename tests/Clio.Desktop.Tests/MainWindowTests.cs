@@ -262,6 +262,30 @@ public class MainWindowTests
     });
 
     [Fact]
+    public Task High_contrast_palette_replaces_every_color() => UiThread.Run(async () =>
+    {
+        var dictionaries = System.Windows.Application.Current.Resources.MergedDictionaries;
+        var normal = dictionaries[0];
+        var highContrast = new ResourceDictionary { Source = new Uri("/Clio;component/Themes/HighContrast.xaml", UriKind.Relative) };
+        Assert.Equal(normal.Keys.Cast<string>().Order(), highContrast.Keys.Cast<string>().Order());
+
+        dictionaries[0] = highContrast;
+        try
+        {
+            using var ui = new TestWindow(1360, 820);
+            await ui.Import(DemoScenario.Samples);
+            await ui.Press(Key.Down);
+            await ui.Press(Key.Enter);
+            Assert.Equal(SystemColors.WindowColor, ((SolidColorBrush)ui.Window.Background).Color);
+            ui.Capture("13-system-colors-1360x820");
+        }
+        finally
+        {
+            dictionaries[0] = normal;
+        }
+    });
+
+    [Fact]
     public Task Demo_picker_offers_every_scenario() => UiThread.Run(async () =>
     {
         var dialog = new DemoPickerWindow(folder: false);
