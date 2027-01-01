@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Clio.Presentation;
 
@@ -139,6 +140,10 @@ public partial class ExplorerView : UserControl
         {
             UpdatePanels();
         }
+        else if (e.PropertyName is nameof(ExplorerViewModel.Requests) or nameof(ExplorerViewModel.Issues))
+        {
+            ResetScroll(e.PropertyName == nameof(ExplorerViewModel.Issues) ? IssueList : RequestList);
+        }
     }
 
     private void UpdateWidth(double windowWidth)
@@ -274,6 +279,35 @@ public partial class ExplorerView : UserControl
         }
     }
 
+    /// <summary>
+    /// 換頁時先清空清單。若原本曾捲動，WPF 的虛擬化面板會記成「停在末端」，下一頁便從最後一列開始。
+    /// 重新指定 ScrollOwner 會清除這項記錄，新的一頁固定從第一列開始。
+    /// </summary>
+    private static void ResetScroll(ListView list)
+    {
+        // 尚未顯示過的頁籤還沒有面板。
+        if (FindPanel(list) is { ScrollOwner: { } owner } panel)
+        {
+            panel.ScrollOwner = null;
+            panel.ScrollOwner = owner;
+            owner.InvalidateScrollInfo();
+        }
+    }
+
+    private static VirtualizingStackPanel? FindPanel(DependencyObject node)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+        {
+            var child = VisualTreeHelper.GetChild(node, i);
+            if ((child as VirtualizingStackPanel ?? FindPanel(child)) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
     private void OnListKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && e.OriginalSource is ListViewItem)
@@ -303,6 +337,10 @@ public partial class ExplorerView : UserControl
             }
         });
     }
+
+    private void OnRetryPageClick(object sender, RoutedEventArgs e) =>
+        // 重試後按鈕會消失，由清單接住焦點。
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, FocusList);
 
     private void OnListSizeChanged(object sender, SizeChangedEventArgs e)
     {

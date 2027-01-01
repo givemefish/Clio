@@ -20,4 +20,11 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <!-- 002D：以真實 DuckDB 的合成資料操作畫面 -->
+  <ItemGroup>
+    <ProjectReference Include="../../src/Clio.Storage/Clio.Storage.csproj" />
+    <Compile Include="../Clio.Storage.Tests/SampleData.cs" Link="SampleData.cs" />
+    <Compile Include="../Clio.Presentation.Tests/StoredSamples.cs" Link="StoredSamples.cs" />
+  </ItemGroup>
+
 </Project>
