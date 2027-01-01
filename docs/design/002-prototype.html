@@ -1,7 +1,7 @@
 <!doctype html>
-<!-- Prototype only. Which layout best preserves the request context while checking source lines? ?variant=A/B/C -->
+<!-- Clio 002 UI prototype only. Compare sources side by side without losing request context. -->
 <html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Clio · 002 操作設計稿</title>
+<title>Clio · 002 多主機操作設計稿</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#e9eef4;color:#18263a;font:14px/1.5 "Segoe UI","Microsoft JhengHei UI",sans-serif;--ink:#12243e;--b:#dbe2eb;--blue:#1654c9;--pale:#ecf3ff;--muted:#536680}button,select{font:inherit;color:inherit;cursor:pointer;background:white;border:1px solid #cdd6e2;border-radius:6px;padding:7px 13px;white-space:nowrap}button:hover,select:hover{background:#eef4fc}button:disabled{opacity:.48;cursor:default}button:focus-visible,select:focus-visible,tr:focus-visible{outline:3px solid #118acb;outline-offset:-3px}button svg{margin-right:6px}svg{width:17px;height:17px;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}button.primary{background:var(--blue);color:white;border-color:transparent}button.primary:hover{background:#113e9d}
 #app{max-width:1660px;margin:auto;height:calc(100dvh - 76px);min-height:580px;background:#f6f8fb;display:flex;flex-direction:column;box-shadow:0 2px 7px #172b4222}
@@ -14,60 +14,200 @@ main{display:flex;min-height:0;flex:1;gap:14px;padding:0 22px 16px}
 .inspector{width:clamp(320px,27%,415px)}.head{font-size:15px;font-weight:650;padding:13px 18px;border-bottom:1px solid var(--b)}.head svg,.title svg{color:var(--blue)}.plain{border:0;color:var(--muted)}.inside{padding:16px 18px;overflow:auto}.title{font-size:17px;font-weight:600;gap:8px;overflow-wrap:anywhere}.inside p{margin:6px 0 14px}.inside h3{font-size:13px;color:var(--muted);margin:17px 0 8px;border-top:1px solid var(--b);padding-top:12px}dl{display:grid;grid-template-columns:94px minmax(0,1fr);margin:0;gap:9px;font-size:13px}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}code{color:#193d58;background:#f0f4f9;white-space:pre-wrap;overflow-wrap:anywhere;display:block;padding:10px;border-radius:6px}.note{font-size:12px;color:var(--muted);margin-top:10px}.inside .source{color:#234f98;font-weight:600}.note svg{width:14px;height:14px}footer{border-top:1px solid var(--b);background:#eff3f8;color:#50647e;font-size:12px;padding:6px 24px;gap:20px}
 .dock{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);box-shadow:0 5px 16px #10243f30;background:#17304b;color:#fff;padding:7px 10px;border-radius:14px;gap:8px;z-index:10;white-space:nowrap}.dock button,.dock select{font-size:13px;padding:6px 10px;background:#294661;border-color:#48627e}.dock button:hover{background:#375f87}.dock button svg{margin:0}.dock b{font-size:13px;text-align:center;min-width:130px}.dock small{color:#b7d3ee;padding:0 9px}
 .center{flex:1;display:grid;place-items:center;text-align:center;padding:20px}.box{background:white;border:1px dashed #aabed4;width:min(610px,100%);padding:42px;border-radius:12px}.box>svg{width:42px;height:42px;color:var(--blue);stroke-width:1.4}.box p{color:var(--muted);margin:9px 0 21px}.box h2{margin-bottom:4px}progress{width:100%;accent-color:var(--blue);height:14px}.box .row{justify-content:center}.files{width:220px}.files button{display:block;text-align:left;background:transparent;border:0;border-radius:0;padding:12px 16px;color:inherit}.files button:hover,.files button.sel{background:#224464;color:white}.files small{display:block;color:#acbfd7;padding-top:4px}
-.B main{flex-direction:column;gap:0}.B .inspector{width:auto;border-radius:0 0 8px 8px;height:198px;flex-shrink:0;border-top:3px solid #81a6d6}.B .inside{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;padding:12px 18px}.B .inside h3{border:0;margin:0 0 5px;padding:0}.B .inside dl{gap:2px}.B .inside .note{display:none}.B .inside{padding:9px 18px}.B .inside p{margin:4px 0}.B .head{padding:5px 15px}.B .list{border-radius:8px 8px 0 0}.B td{height:31px}.B .top{padding:10px 24px}.C .files{background:var(--ink);color:white}.C .files .head{border-color:#45627f}.C .inspector{width:auto;flex:1}.C .inside{max-width:760px;align-self:center;width:100%}.C .inside dl{grid-template-columns:140px 1fr}.C .inside .title{font-size:22px}.C .inside h3{font-size:15px}.C .inside dd,.C .inside dt{font-size:15px}
-@media(max-width:1150px){.A .optional{display:none}.tools{gap:6px}.tabs{gap:12px}.A .tools select{max-width:146px}main{padding:0 10px 10px;gap:8px}.top{padding:14px}.B .inside{gap:12px}.C .files{width:178px}th,td{padding:0 8px}}
-@media(max-width:900px){.A.has .list,.C.has .files,.top .sub,.B .optional,.C .optional,header .sub,.dock small{display:none}.A .inspector{flex:1}.B .inside{display:block}.B .inspector{height:39%}.C .files{width:155px}.dock{gap:4px}header{padding:0 12px}}
-@media(max-width:680px){.C .files,.aux,footer .end,.tools .caption{display:none}.tools{flex-wrap:wrap;padding:5px 10px}.tabs{height:38px}header{gap:6px}.logo{font-size:19px}.top{flex-wrap:wrap}.top select{max-width:125px}.box{padding:20px}.dock b{min-width:90px}.dock select{max-width:108px}.dock{bottom:6px}.pages{gap:3px}}
+
+#app{max-width:1920px}header{height:55px;padding:0 20px}.top{padding:14px 20px}.top h1{font-size:21px}
+main{padding:0 18px 12px;gap:10px;position:relative}
+.tree{width:244px;flex:none;display:flex}.panel .head{padding:11px 14px;height:48px;flex-shrink:0}
+.treebody{overflow:auto;flex:1;padding:5px 0}.treebody .line{display:flex;align-items:center;min-height:33px;padding:2px 9px 2px calc(var(--d)*15px + 4px);gap:2px}
+.line.all{border-bottom:1px solid var(--b);margin-bottom:6px;padding-bottom:7px}
+.line.env{font-weight:600}.line label{display:flex;gap:7px;align-items:center;font-size:13px;flex:1;cursor:pointer;min-width:0}
+.line label span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.line .count{font-weight:400;color:#54647a;font-size:11px}
+.line:hover{background:#f2f6fb}.line.active{background:#f3f8ff}.line.active label{color:#134996}
+.line .arrow,.line .pad{width:20px;border:0;padding:0;flex:none;background:transparent;text-align:center}.line svg{width:15px;height:15px;flex:none;margin:0;color:#637891}
+.line .arrow svg{width:13px;height:13px}.line .open svg{transform:rotate(90deg)}
+input[type=checkbox]{accent-color:#2059c1;width:15px;height:15px;flex:none;margin:0;cursor:pointer}
+.treefoot{font-size:12px;color:#526782;padding:10px 14px;border-top:1px solid var(--b);background:#f9fbfe}
+.filter{display:flex;align-items:center;gap:7px;min-height:44px;flex-wrap:wrap;padding:5px 12px;background:#fafcff;border-bottom:1px solid var(--b);font-size:13px}
+.chips{display:flex;flex:1;min-width:80px;gap:6px;overflow:auto;align-items:center}
+.chip{padding:3px 6px;font-size:12px;color:#174996;background:#e5efff;border-color:#d4e4ff;font-weight:600}.chip svg{margin:0 0 0 4px;width:14px;height:14px;vertical-align:-2px}
+.link{background:transparent;color:var(--blue);padding:3px;border:none;font-size:13px}.tag{color:var(--muted);font-size:13px}.treeBtn{font-size:13px;padding:6px 10px}
+.inspector{width:308px;flex:none}.inside{padding:14px 16px}.inside h3{margin:12px 0 8px;padding-top:10px}dl{grid-template-columns:82px minmax(0,1fr);gap:7px}code{font-size:12px}
+td,th{padding:0 9px;height:39px}th{height:34px}.tools{min-height:48px;padding:0 14px}
+footer{padding:7px 20px}tr.pick .server{color:#154a9e}.server{font:600 13px Consolas;color:#3e587b}
+.wrap{display:flex;flex:1;min-height:0;overflow:auto;justify-content:center;padding:0 22px 16px}
+.prep{max-width:1200px;width:100%}.prep .head{gap:24px;font-size:14px}.prep .head label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:400}
+.prep .bottom{padding:12px 18px;border-top:1px solid var(--b)}.prep td{height:53px}.prep input[type=text]{width:128px;padding:6px 8px;border:1px solid #c8d4e3;border-radius:5px;color:var(--ink);font:inherit}.prep td:last-child,.prep th:last-child{text-align:left}
+.row.end{justify-content:flex-end}.meta{font-size:12px;color:#647891}.blank{padding:47px 18px;text-align:center;color:var(--muted)}
+.errname{color:#90500f}.dock{max-width:98%;gap:5px}.dock select{max-width:220px}
 body.export #app{height:100dvh}body.export .dock{display:none}
+@media(max-width:1290px){.tree{width:220px}.inspector{width:278px}main{padding:0 10px 10px;gap:8px}.line .count{display:none}.optional{display:none}.tools{padding:0 10px}.tabs{gap:10px}td,th{padding:0 7px}}
+@media(max-width:1130px){.tree,.inspector{position:absolute;z-index:4;top:0;bottom:10px;box-shadow:0 4px 15px #10243b33}.tree{left:10px;width:262px}.inspector{right:10px;width:330px}.top .sub,.aux{display:none}.tree .count{display:inline-block}.top{padding:12px}.top h1{font-size:19px}}
+@media(max-width:850px){header .sub,.dock small,.flag,.endnote,footer .end,.caption{display:none}header{gap:6px;padding:0 10px}.prep .head{flex-wrap:wrap;height:auto;gap:8px}.tools,.filter{flex-wrap:wrap}.top{flex-wrap:wrap;gap:7px}.inspector{max-width:95%}.dock{overflow:auto}.prep .bottom{flex-wrap:wrap}.tree{width:min(262px,95%)}.dock select{max-width:138px}footer{gap:8px;padding:7px 10px;flex-wrap:wrap}.tabs{height:44px}}
+@media(max-width:590px){.logo{font-size:16px}.logo svg,header button svg,.dock .tag,.tools .grow{display:none}header button{font-size:12px;padding:6px}.top h1{font-size:16px}.tools select{max-width:122px}.dock select{max-width:105px}.treeBtn{padding:4px 6px}.treeBtn svg{display:none}.dock{padding:6px}.top select{font-size:12px}.box{padding:18px}.pages{gap:5px}}
 </style>
-<div id="app"></div><div class="dock" aria-label="設計稿切換"></div>
+<div id="app"></div><div class="dock" aria-label="原型情境"></div>
 <script>
 if(new URLSearchParams(location.search).get('export')==='1')document.body.className='export';
 const icon={logo:'M3 3h18M3 9h12M3 15h8M3 21h18M16 15l2 2 4-6',file:'M5 3h10l4 4v14H5z M14 3v6h5M8 13h8M8 17h5',folder:'M2 6h8l2 2h10l-2 12H3z M3 6V4h7l2 2',left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',x:'M6 6l12 12M18 6L6 18',ok:'M3 12l6 6 12-12',info:'M3 4h18v16H3z M13 4v16M6 9h4M6 13h4',warn:'M12 3L2 21h20zM12 10v4M12 18v.1',up:'M3 15v6h18v-6M12 16V3M6 9l6-6 6 6'};
 function i(k){return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icon[k]+'"/></svg>'}
-const variants=['A','B','C'],labels=['並排檢視','底部明細','來源導覽'],states=['已完成','空白','匯入中','已取消','讀取失敗'];
-let v=new URLSearchParams(location.search).get('variant')||'A';if(!variants.includes(v))v='A';
-let state=0,tab=0,file=0,page=0,sel=v==='C'?-1:2,offset=8;
-const names=['所有來源','WEB01.log','WEB02.log'];
-const data=[['GET','/api/orders',200,31],['GET','/api/profile',200,18],['POST','/api/orders',500,1824],['GET','/api/orders/1042',200,35],['GET','/images/bag.svg',404,6],['POST','/api/login',302,76],['GET','/api/products',200,119],['GET','/health',200,0],['GET','/api/cart',200,21],['POST','/api/orders',503,null],['GET','/api/items',200,42],['GET','/api/cart',200,61]].map(([m,url,s,t],id)=>({id,f:id<8?1:2,n:[5,6,7,9,10,11,12,13,5,7,8,9][id],m,url,s,t,sec:4+id*3}));
-const errors=[{id:20,f:1,n:8,e:'數值格式錯誤',field:'time-taken',tip:'耗時欄位含有無效字元，這筆資料已略過。'},{id:21,f:2,n:3,e:'缺少欄位定義',field:'#Fields',tip:'這一行之前沒有有效的欄位定義。'},{id:22,f:2,n:6,e:'欄位數量不符',field:'未指定',tip:'這一行的欄位數與當前定義不符。'}];
-const all=()=>[data,errors].map(list=>list.filter(x=>!file||x.f===file));
-const pad=n=>String(n).padStart(2,'0'),time=r=>pad(6+offset)+':32:'+pad(r.sec),status=s=>'<span class="code '+(s>=500?'bad':s>=400?'orange':s>=300?'gray':'')+'">'+s+'</span>';
-const pair=(k,t)=>'<dt>'+k+'</dt><dd>'+t+'</dd>';
-function detail(r){
-let left='<div class="head">'+i(r.e?'warn':'info')+(r.e?'解析問題':'請求明細')+'<span class="grow"></span><button class="plain" aria-label="關閉明細" onclick="choose(-1)">'+i('x')+'</button></div>';
-let src='<section><h3>來源位置</h3><dl>'+pair('來源檔案','<span class="source">'+names[r.f]+'</span>')+pair('原始行號','第 '+r.n+' 行')+'</dl></section>';
-let info=r.e?'<section><div class="title">'+r.e+'</div><p>'+r.tip+'</p><dl>'+pair('相關欄位',r.field)+'</dl></section>'+src+'<section><h3>資料保護</h3>不顯示無法解析的原始內容。</section>':
-'<section><div class="title">'+status(r.s)+r.m+' '+r.url+'</div><p class="sub">2026-08-01　'+time(r)+'　UTC'+(offset?'+8':'')+'</p><dl>'+pair('耗時',r.t==null?'未記錄':r.t+' ms')+pair('子狀態','0')+pair('Win32 狀態','0')+pair('用戶端 IP','192.0.2.'+(r.f*10+4))+'</dl></section>'+src+'<section><h3>原始欄位 · 已遮罩</h3><code>cs-uri-stem   '+r.url+'\ncs-uri-query  ••••\nsc-status     '+r.s+'\ntime-taken    '+(r.t??'-')+'</code><div class="note">欄位依原始名稱顯示，敏感值已隱藏。</div></section>';
-return '<aside aria-label="詳細資料" class="panel inspector">'+left+'<div class="inside">'+info+'</div></aside>'}
-function render(){
- const lists=all(),list=lists[tab],items=list.slice(page*8,page*8+8),picked=items.find(x=>x.id===sel),root=document.querySelector('#app');
- root.className=v+(picked?' has':'');
- let open='<button class="primary" onclick="go(2)">'+i('file')+'開啟檔案</button><button onclick="go(2)">'+i('folder')+'開啟資料夾</button>';
- let html='<header><div class="logo">'+i('logo')+'Clio</div><span class="sub">IIS 記錄分析</span><div class="grow"></div>'+(state?'':open)+'</header>';
- let foot='<footer><span>本機離線</span><span>合成資料</span><div class="grow"></div><span class="end">設計稿 · 不讀取檔案</span></footer>';
- if(state){
- const msg=['',['up','開啟 IIS 記錄','拖放 .log 檔案或資料夾到這裡，也可以選擇多個檔案。'],['file','正在匯入 WEB02.log','檔案 2 / 2　·　已處理 8 筆請求，1 筆解析問題'],['info','匯入已取消','本次資料已捨棄。'],['warn','無法讀取 WEB02.log','檔案已移動或權限不足。本次資料已捨棄。']][state];
- html+='<div class="center"><div class="box">'+i(msg[0])+'<h2>'+msg[1]+'</h2>'+(state===2?'<progress value="1" max="2"></progress>':'')+'<p>'+msg[2]+'</p><div class="row">'+(state===2?'<button onclick="go(3)">取消匯入</button><button class="primary" onclick="go(0)">模擬完成</button>':open+(state>2?'<button onclick="go(0)">回到上次結果</button>':''))+'</div></div></div>';
- }else{
- html+='<div class="top"><h1>請求檢視器</h1><span class="flag">'+i('ok')+'已匯入 2 個檔案</span><span class="sub">2026 年 8 月 1 日</span><span class="grow"></span><span class="sub">顯示時間</span><select aria-label="時區" onchange="offset=+this.value;render()"><option value="8" '+(offset?'selected':'')+'>本機 · UTC+8</option><option value="0" '+(!offset?'selected':'')+'>UTC</option></select></div><main>';
- if(v==='C')html+='<div class="panel files"><div class="head">檔案來源</div>'+names.map((n,k)=>'<button class="'+(file===k?'sel':'')+'" onclick="source('+k+')">'+i(k?'file':'folder')+n+'<small>'+[12,8,4][k]+' 筆請求　'+[3,1,2][k]+' 筆問題</small></button>').join('')+'</div>';
- const tabs=['請求','解析問題'].map((t,k)=>'<button class="'+(k===tab?'on':'')+'" onclick="changeTab('+k+')">'+t+'<span class="count '+(k?'warn':'')+'">'+lists[k].length+'</span></button>').join('');
- let rows=items.map(r=>'<tr tabindex="0" aria-selected="'+(sel===r.id)+'" class="'+(sel===r.id?'pick':'')+'" onclick="choose('+r.id+')" onkeydown="if(event.key===\'Enter\')choose('+r.id+')">'+(r.e?'<td>'+names[r.f]+'</td><td>'+r.n+'</td><td>'+r.e+'</td><td>'+r.field+'</td>':'<td>'+time(r)+'</td><td class="method '+(r.m==='POST'?'post':'')+'">'+r.m+'</td><td class="mono">'+r.url+'</td><td>'+status(r.s)+'</td><td>'+(r.t==null?'未記錄':r.t.toLocaleString('en-US'))+'</td><td class="optional">'+names[r.f]+'</td><td>'+r.n+'</td>')+'</tr>').join('');
- let cols=tab?['來源檔案','行號','問題','欄位']:['時間','方法','路徑','狀態','耗時 (ms)','來源檔案','行號'];
- let srcOpt='<span class="caption sub">來源</span><select aria-label="來源" onchange="source(+this.value)">'+names.map((n,k)=>'<option value="'+k+'" '+(k===file?'selected':'')+'>'+n+'</option>').join('')+'</select>';
- let grid='<section class="panel list"><div class="tools"><nav class="tabs">'+tabs+'</nav><div class="grow"></div>'+(v==='C'&&innerWidth>680?'':srcOpt)+'</div><div class="grid"><table><thead><tr>'+cols.map((c,k)=>'<th class="'+(k===5?'optional':'')+'">'+c+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div><div class="pages row">'+(page*8+1)+'–'+(page*8+items.length)+' / '+list.length+' 筆<span class="grow"></span><span class="aux">每頁 8 筆 · 示意</span><button aria-label="上一頁" onclick="turn(-1)" '+(page?'':'disabled')+'>'+i('left')+'</button>'+(page+1)+' / '+Math.ceil(list.length/8)+'<button aria-label="下一頁" onclick="turn(1)" '+(list.length>(page+1)*8?'':'disabled')+'>'+i('right')+'</button></div></section>';
- html+=(v==='C'&&picked?'':grid)+(picked?detail(picked):'')+'</main>';
- }
- root.innerHTML=html+foot;
- const dock=document.querySelector('.dock');dock.innerHTML='<small>設計稿 002</small><button aria-label="前一版" onclick="cycle(-1)">'+i('left')+'</button><b>'+v+'　'+labels[variants.indexOf(v)]+'</b><button aria-label="下一版" onclick="cycle(1)">'+i('right')+'</button><select aria-label="模擬情境" onchange="go(+this.value)">'+states.map((t,k)=>'<option value="'+k+'" '+(k===state?'selected':'')+'>'+t+'</option>').join('')+'</select>';
+
+Object.assign(icon,{server:'M3 3h18v7H3zM3 14h18v7H3zM6 6.5h1M6 17.5h1',tree:'M3 4h18v16H3zM10 4v16M5 8h2M5 12h2',globe:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3q-7 9 0 18 7-9 0-18',filter:'M3 5h18l-7 8v5l-4 2v-7z'})
+const qs=new URLSearchParams(location.search), root=document.querySelector('#app'), dock=document.querySelector('.dock');
+const base=[
+ ['Production','WEB01','W3SVC1','u_ex260801.log','s-computername'],
+ ['Production','WEB01','W3SVC1','u_ex260801_x.log','資料夾規則'],
+ ['Production','WEB01','W3SVC2','u_ex260801.log','UNC 主機'],
+ ['Production','WEB02','W3SVC1','u_ex260801.log','IP 對照'],
+ ['Production','WEB03','W3SVC1','u_ex260801.log','s-computername'],
+ ['Staging','UAT01','W3SVC1','u_ex260801.log','資料夾規則'],
+ ['','','','backup.log','無法辨識']
+].map(([env,host,site,name,via],id)=>({env,host,site,name,via,id,path:id===6?name:(id===2?'\\\\WEB01\\Logs\\':'Logs\\'+env+'\\'+host+'\\')+site+'\\'+name}));
+const labels=['已完成','空白','確認來源','匯入中','已取消','讀取失敗'];
+const scenarios=['多主機','單機多檔','單一檔案','未指定主機'];
+const data=[
+[0,5,4,'GET','/api/orders',200,31],[4,5,7,'GET','/api/profile',200,18],[4,7,10,'POST','/api/orders',500,1824],
+[0,6,10,'GET','/api/orders/1042',200,35],[2,4,13,'GET','/images/bag.svg',404,6],[1,5,16,'POST','/api/login',302,76],
+[4,8,19,'GET','/api/products',200,119],[0,7,22,'GET','/health',200,0],[1,6,25,'GET','/api/cart',200,21],
+[4,9,28,'POST','/api/orders',503,null],[2,5,31,'GET','/api/items',200,42],[0,9,34,'GET','/api/cart',200,61],
+[3,5,6,'GET','/api/cart',200,11],[3,6,9,'POST','/api/orders',200,75],[3,8,30,'GET','/api/items',200,16],
+[5,5,8,'GET','/health',200,15],[5,6,20,'GET','/api/test',200,18],[6,3,null,'GET','/backup',200,null]
+].map(([f,n,sec,m,url,s,t],id)=>({id,f,n,sec,m,url,s,t}));
+const errors=[[0,8,'數值格式錯誤','time-taken'],[3,7,'欄位數量不符','未指定'],[4,6,'欄位數量不符','未指定'],[6,1,'缺少欄位定義','#Fields']].map(([f,n,e,field],id)=>({id:id+20,f,n,e,field}));
+const pad=n=>String(n).padStart(2,'0'),time=r=>r.sec==null?'未記錄':pad(6+offset)+':32:'+pad(r.sec),status=s=>'<span class="code '+(s>=500?'bad':s>=400?'orange':s>=300?'gray':'')+'">'+s+'</span>';
+const pair=(k,t)=>'<dt>'+k+'</dt><dd>'+t+'</dd>',esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+let files,selected,sel,tab,page,tree,manual,expanded,draft,auto,recursive,mode,scenario,oldResult,saveRule=false,offset=8,groups=[],chips=[];
+const fileName=f=>files.some(g=>g.id!==f.id&&g.name===f.name&&g.env===f.env&&g.host===f.host&&g.site===f.site)?f.name+' ('+(f.id+1)+')':f.name;
+const fields=f=>[f.env||'未指定環境',f.host||'未指定主機',f.site||'未指定站台',fileName(f)];
+const current=id=>files.find(f=>f.id===id), ids=()=>files.map(f=>f.id),same=(set,arr)=>arr.every(id=>set.has(id));
+const selectedFiles=()=>files.filter(f=>selected.has(f.id));
+const unique=(arr,d)=>new Set(arr.map(f=>JSON.stringify(fields(f).slice(0,d)))).size;
+const known=arr=>unique(arr.filter(f=>f.host),2);
+const slim=()=>innerWidth<1131;
+const defaults=()=>{tree=known(files)>1&&!slim();manual=false;expanded=new Set(['root','env0','env6','host0','host4'])};
+function preset(k){
+ scenario=k;files=[base,base.slice(0,3),[base[0]],[base[6]]][k].map(f=>({...f}));
+ selected=new Set(k===0?[0,1,2,4]:ids());mode=0;oldResult=true;sel=k===0&&!slim()?2:-1;page=tab=0;defaults();render()
 }
-function choose(id){let last=sel;sel=id;render();if(id>=0&&v==='C')document.querySelector('.inspector button')?.focus();else document.querySelector('tr[onclick="choose('+(id<0?last:id)+')"]')?.focus()}
-function source(k){file=k;page=0;sel=-1;render()}
+function branch(arr,d,key,text){
+ let sub=[];
+ if(d<3){let buckets=new Map();for(let f of arr){let label=fields(f)[d+1];if(!buckets.has(label))buckets.set(label,[]);buckets.get(label).push(f)}
+ if(d===2)sub=arr.map(f=>branch([f],3,'file'+f.id,fileName(f)));
+ else for(let [label,kids] of buckets)sub.push(branch(kids,d+1,['env','host','site'][d+1]+kids[0].id,label))
+ }
+ return {key,text,d,ids:arr.map(f=>f.id),sub}
+}
+function groupTree(){
+ let b=new Map();for(let f of files){let n=fields(f)[0];if(!b.has(n))b.set(n,[]);b.get(n).push(f)}
+ return {key:'root',text:'全部來源',ids:ids(),d:-1,sub:[...b].map(([n,kids])=>branch(kids,0,'env'+kids[0].id,n))}
+}
+function treeLine(g){
+ let idx=groups.push(g)-1,k=g.ids.filter(id=>selected.has(id)).length,on=k===g.ids.length,open=expanded.has(g.key);
+ let exp=g.sub.length?'<button class="arrow '+(open?'open':'')+'" aria-label="'+(open?'收合':'展開')+esc(g.text)+'" aria-expanded="'+open+'" onclick="fold('+idx+')">'+i('right')+'</button>':'<span class="pad"></span>';
+ let box='<input data-node="'+idx+'" type="checkbox" '+(on?'checked':k?'data-partial="true"':'')+' onchange="toggleNode('+idx+')">';
+ return '<div class="line '+(g.d<0?'all':g.d===0?'env':on?'active':'')+'" style="--d:'+Math.max(g.d,0)+'">'+exp+'<label title="'+esc(g.text)+'">'+box+(g.d<0?'':i(['folder','server','globe','file'][g.d]))+'<span>'+esc(g.text)+'</span></label>'+(g.d<3?'<span class="count">'+k+'/'+g.ids.length+'</span>':'')+'</div>'+(open?g.sub.map(treeLine).join(''):'')
+}
+function tags(g){
+ if(!g.ids.some(id=>selected.has(id)))return '';
+ if(g.d>=1&&same(selected,g.ids)){
+ let f=current(g.ids[0]),name=fields(f).slice(1,g.d+1).join(' / ');
+ if(files.some(t=>t.env!==f.env&&t.host===f.host))name=fields(f)[0]+' / '+name;
+ const idx=chips.push(g.ids)-1;
+ return '<button class="chip" title="移除 '+esc(name)+'" onclick="removeChip('+idx+')">'+esc(name)+i('x')+'</button>'
+ }
+ return g.sub.map(tags).join('')
+}
+function fold(k){let key=groups[k].key;expanded.has(key)?expanded.delete(key):expanded.add(key);render()}
+function changeSelection(idsToChange,checked){idsToChange.forEach(id=>checked?selected.add(id):selected.delete(id));sel=-1;page=0;render()}
+function toggleNode(k){let g=groups[k],key=g.key;changeSelection(g.ids,!same(selected,g.ids));let idx=groups.findIndex(e=>e.key===key);document.querySelector('[data-node="'+idx+'"]')?.focus({preventScroll:true})}
+function removeChip(k){changeSelection(chips[k],false)}
+function resetSelection(){changeSelection(ids(),true)}
+function toggleTree(){tree=!tree;manual=true;render()}
+function visible(){
+ const bySource=(a,b)=>a.f-b.f||a.n-b.n;
+ return [data.filter(r=>selected.has(r.f)).sort((a,b)=>(a.sec??100)-(b.sec??100)||bySource(a,b)),errors.filter(r=>selected.has(r.f)).sort(bySource)]
+}
+
+function choose(id){
+ let last=sel;sel=id;if(id>=0&&slim())tree=false;render();
+ if(id<0)document.querySelector('tr[data-id="'+last+'"]')?.focus();else document.querySelector('tr[data-id="'+id+'"]')?.focus()
+}
 function changeTab(k){tab=k;page=0;sel=-1;render()}
 function turn(d){page+=d;sel=-1;render()}
-function go(k){state=k;if(!k){file=page=tab=0;sel=v==='C'?-1:2}render()}
-function cycle(d){v=variants[(variants.indexOf(v)+d+3)%3];if(v==='C')sel=-1;else if(sel===-1)sel=all()[tab][page*8].id;let u=new URL(location.href);u.searchParams.set('variant',v);try{history.replaceState(null,'',u)}catch{}render()}
-addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea,[contenteditable]'))return;if(e.key==='ArrowRight')cycle(1);if(e.key==='ArrowLeft')cycle(-1);if(e.key==='Escape'&&sel!==-1)choose(-1)});
-addEventListener('resize',render);render();
+function detail(r){
+ const f=current(r.f),[env,host,site,name]=fields(f)
+ const title='<div class="head">'+i(r.e?'warn':'info')+(r.e?'解析問題':'請求明細')+'<span class="grow"></span><button class="plain" aria-label="關閉明細" onclick="choose(-1)">'+i('x')+'</button></div>';
+ const source='<h3>來源位置</h3><dl>'+pair('環境',esc(env))+pair('主機','<span class="source">'+esc(host)+'</span>')+pair('辨識依據',esc(f.via))+pair('站台',esc(site))+pair('來源檔案',esc(name))+pair('原始行號','第 '+r.n+' 行')+'</dl>';
+ let info=r.e?'<div class="title errname">'+r.e+'</div><p>這一行已略過，不列入請求統計。</p><dl>'+pair('相關欄位',r.field)+'</dl>'+source+'<h3>資料保護</h3>無法解析的原始內容已隱藏。':
+ '<div class="title">'+status(r.s)+r.m+' '+r.url+'</div><p class="sub">'+(r.sec==null?'時間未記錄':'2026-08-01　'+time(r)+'　UTC'+(offset?'+8':''))+'</p><dl>'+pair('耗時',r.t==null?'未記錄':r.t.toLocaleString('en-US')+' ms')+pair('子狀態','0')+pair('Win32 狀態','0')+pair('用戶端 IP','192.0.2.'+(r.f*10+4))+'</dl>'+source+'<h3>原始欄位 · 已遮罩</h3><code>cs-uri-stem   '+r.url+'\ncs-uri-query  ••••\nsc-status     '+r.s+'\ntime-taken    '+(r.t??'-')+'</code>';
+ return '<aside aria-label="詳細資料" class="panel inspector">'+title+'<div class="inside">'+info+'</div></aside>'
+}
+function grid(){
+ let arr=selectedFiles(),lists=visible(),list=lists[tab],items=list.slice(page*8,page*8+8),picked=items.find(r=>r.id===sel);
+ const g=groupTree();chips=[];groups=[];
+ const treeView=tree?'<aside class="panel tree" aria-label="資料來源"><div class="head">'+i('tree')+'資料來源<span class="grow"></span><button class="plain" onclick="toggleTree()" aria-label="收合來源">'+i('x')+'</button></div><div class="treebody">'+treeLine(g)+'</div><div class="treefoot">右側數字為已選檔案數 / 總數</div></aside>':'';
+ const tabs=['請求','解析問題'].map((t,k)=>'<button class="'+(k===tab?'on':'')+'" onclick="changeTab('+k+')">'+t+'<span class="count '+(k?'warn':'')+'">'+lists[k].length+'</span></button>').join('');
+ const order=tab?'依來源與行號':'依時間合併 ↑';
+ const markers=arr.length===files.length?'全部來源':arr.length===0?'未選取來源':tags(g);
+ const toolbar='<div class="tools"><nav class="tabs">'+tabs+'</nav><span class="grow"></span><small>'+order+'</small></div><div class="filter">'+i('filter')+'<div class="chips">'+markers+'</div><button class="link" onclick="resetSelection()">清除篩選</button></div>';
+ const cols=tab?['主機','檔案','行號','問題','欄位']:['時間','主機','方法','路徑','狀態','耗時 (ms)','行號'];
+ const rows=items.map(r=>{
+ let f=current(r.f),host='<td class="server" title="'+esc(fields(f).join(' / '))+'">'+esc(fields(f)[1])+'</td>';
+ return '<tr tabindex="0" data-id="'+r.id+'" aria-selected="'+(sel===r.id)+'" class="'+(sel===r.id?'pick':'')+'" onclick="choose('+r.id+')" onkeydown="if(event.key===\'Enter\')choose('+r.id+')">'+(r.e?host+'<td>'+esc(fileName(f))+'</td><td>'+r.n+'</td><td>'+r.e+'</td><td>'+r.field+'</td>':'<td>'+time(r)+'</td>'+host+'<td class="method '+(r.m==='POST'?'post':'')+'">'+r.m+'</td><td class="mono">'+r.url+'</td><td>'+status(r.s)+'</td><td style="text-align:right">'+(r.t==null?'未記錄':r.t.toLocaleString('en-US'))+'</td><td>'+r.n+'</td>')+'</tr>'
+ }).join('');
+ const body=list.length?'<table><thead><tr>'+cols.map(c=>'<th '+(c==='耗時 (ms)'?'style="text-align:right"':'')+'>'+c+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table>':'<div class="blank">'+(!selected.size?'尚未選取來源，請勾選檔案或清除篩選。':tab?'所選來源沒有解析問題。':'所選來源沒有請求。')+'</div>';
+ const paging='<div class="pages row">'+(list.length?page*8+1+'–'+(page*8+items.length)+' / '+list.length:0)+' 筆<span class="grow"></span><span class="aux">每頁 8 筆 · 示意</span><button aria-label="上一頁" onclick="turn(-1)" '+(page?'':'disabled')+'>'+i('left')+'</button>'+(list.length?page+1:0)+' / '+Math.ceil(list.length/8)+'<button aria-label="下一頁" onclick="turn(1)" '+(list.length>(page+1)*8?'':'disabled')+'>'+i('right')+'</button></div>';
+ return '<div class="top"><button class="treeBtn" aria-expanded="'+tree+'" onclick="toggleTree()">'+i('tree')+'來源</button><h1>請求檢視器</h1><span class="flag">'+i('ok')+'已匯入 '+files.length+' 個檔案</span><span class="sub">'+(lists[0].some(r=>r.sec!==null)?'2026 年 8 月 1 日':'')+'</span><span class="grow"></span><span class="sub">顯示時間</span><select aria-label="時區" onchange="offset=+this.value;render()"><option value="8" '+(offset?'selected':'')+'>本機 · UTC+8</option><option value="0" '+(!offset?'selected':'')+'>UTC</option></select></div><main>'+treeView+'<section class="panel list">'+toolbar+'<div class="grid">'+body+'</div>'+paging+'</section>'+(picked&&!(tree&&slim())?detail(picked):'')+'</main><footer><span>已選 '+known(arr)+' / '+known(files)+' 台主機</span><span>'+unique(arr.filter(f=>f.site),3)+' 個站台</span><span>'+arr.length+' / '+files.length+' 個檔案</span>'+(arr.some(f=>!f.host)?'<span>未指定主機 '+arr.filter(f=>!f.host).length+' 檔</span>':'')+'<span class="grow"></span><span class="end">本機離線　·　合成資料</span></footer>'
+}
+function prepare(folder){
+ draft=(folder?base:base.slice(0,1)).map(f=>({...f}));auto=true;recursive=folder;saveRule=false;mode=2;render()
+}
+function pending(){return draft.filter(f=>recursive||draft.length===1||f.id===6)}
+function edit(id,key,t){
+ let f=draft.find(x=>x.id===id);f[key]=t.trim();if(key==='host'){f.via=f.host?'手動指定':'無法辨識';f.manual=true}
+}
+function editDone(id,key,el){
+ edit(id,key,el.value);if(key==='host')el.closest('tr').querySelector('.via').textContent=draft.find(x=>x.id===id).via
+}
+function infer(value){
+ auto=value;for(let f of draft)if(!f.manual){f.host=value?base[f.id].host:'';f.via=value?base[f.id].via:'未啟用'}
+ render()
+}
+function prep(){
+ let rows=pending().map(f=>'<tr><td class="mono">'+esc(f.path)+'</td>'+['env','host','site'].map((k,n)=>'<td><input type="text" placeholder="未指定" aria-label="'+['環境','主機','站台'][n]+' '+(f.id+1)+'" value="'+esc(f[k])+'" oninput="editDone('+f.id+',\''+k+'\',this)"></td>').join('')+'<td class="via">'+esc(f.via)+'</td></tr>').join('');
+ return '<div class="top"><h1>確認匯入來源</h1><span class="sub">名稱可直接修改，留空也能匯入。</span></div><div class="wrap"><section class="panel prep"><div class="head"><label><input type="checkbox" '+(auto?'checked':'')+' onchange="infer(this.checked)">自動辨識主機</label>'+(draft.length===1?'':'<label><input type="checkbox" '+(recursive?'checked':'')+' onchange="recursive=this.checked;render()">遞迴搜尋子資料夾</label>')+'<label><input type="checkbox" '+(saveRule?'checked':'')+' onchange="saveRule=this.checked;render()">儲存對應規則</label></div><div class="grid"><table><thead><tr><th>檔案路徑</th><th>環境</th><th>主機</th><th>站台</th><th>主機辨識依據</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="bottom row"><span>'+pending().length+' 個檔案</span><span class="sub">'+(saveRule?'設計稿僅示意，不會寫入規則。':oldResult?'匯入成功才會取代上次結果。':'辨識結果可在匯入前修改。')+'</span><span class="grow"></span><button onclick="back()">返回</button><button class="primary" onclick="go(3)">開始匯入</button></div></section></div>'
+}
+function back(){mode=oldResult?0:1;render()}
+function finish(){
+ scenario=4;files=pending().map(f=>({...f}));selected=new Set(ids());page=tab=0;sel=-1;mode=0;oldResult=true;defaults();render()
+}
+function go(k){
+ if(k===2){prepare(true);return}
+ if(k===0){if(oldResult)back();else preset(scenario===4?0:scenario);return}
+ if(k===1)oldResult=false;
+ if(k>=3&&mode!==2&&mode!==3)prepare(true);
+ mode=k;render()
+}
+function render(){
+ const pos=document.querySelector('.treebody')?.scrollTop||0;
+ const open='<button class="primary" onclick="prepare(false)">'+i('file')+'開啟檔案</button><button onclick="prepare(true)">'+i('folder')+'開啟資料夾</button>';
+ let html='<header><div class="logo">'+i('logo')+'Clio</div><span class="sub">IIS 記錄分析</span><div class="grow"></div>'+(mode?'':open)+'</header>';
+ if(!mode)html+=grid();
+ else if(mode===2)html+=prep();
+ else{
+ const msg=mode===1?['up','開啟 IIS 記錄','拖放 .log 檔案或資料夾到這裡，也可以選擇多個檔案。']:mode===3?['file','正在匯入 '+pending()[0].name,'檔案 1 / '+pending().length+'　·　正在解析第一批請求']:mode===4?['info','匯入已取消','本次資料已捨棄。']:['warn','無法讀取 '+pending()[0].name,'檔案已移動或權限不足。本次資料已捨棄。'];
+ html+='<div class="center"><div class="box">'+i(msg[0])+'<h2>'+esc(msg[1])+'</h2>'+(mode===3?'<progress></progress>':'')+'<p>'+msg[2]+'</p><div class="row">'+(mode===3?'<button onclick="go(4)">取消匯入</button><button class="primary" onclick="finish()">模擬完成</button>':open+(mode>3&&oldResult?'<button onclick="back()">回到上次結果</button>':''))+'</div></div></div>'
+ }
+ root.innerHTML=html;
+ document.querySelectorAll('[data-partial]').forEach(b=>b.indeterminate=true);
+ const body=document.querySelector('.treebody');if(body)body.scrollTop=pos;
+ const options=(names,k)=>names.map((n,j)=>'<option value="'+j+'" '+(k===j?'selected':'')+'>'+n+'</option>').join('');
+ dock.innerHTML='<small>002 設計稿 · 合成資料</small><select aria-label="範例資料" onchange="if(+this.value!==4)preset(+this.value)">'+options(scenario===4?[...scenarios,'本次匯入']:scenarios,scenario)+'</select><select aria-label="模擬情境" onchange="go(+this.value)">'+options(labels,mode)+'</select><button onclick="preset(0)">重設</button>'
+}
+addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea,[contenteditable]'))return;
+ if(e.key==='Escape'&&!mode){if(tree&&slim())toggleTree();else if(sel>=0)choose(-1)}
+ if(e.ctrlKey&&e.key.toLowerCase()==='o'&&!mode){e.preventDefault();prepare(e.shiftKey)}
+ if(!mode&&e.target.matches('tr[data-id]')&&['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();const rows=visible()[tab].slice(page*8,page*8+8),j=rows.findIndex(r=>r.id===+e.target.dataset.id)+(e.key==='ArrowUp'?-1:1);if(rows[j])choose(rows[j].id)}
+});
+addEventListener('resize',()=>{if(!manual)tree=known(files)>1&&!slim();if(slim()&&sel>=0&&!manual)tree=false;render()});
+preset(0);if(qs.get('view')==='import')prepare(true);if(qs.get('export')==='1')document.body.className='export';
 </script></html>
