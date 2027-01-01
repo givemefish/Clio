@@ -66,6 +66,50 @@ public sealed partial class RealImportTests
         }
     }
 
+    /// <summary>整個元件都在捲動範圍的可見部分。</summary>
+    private static void AssertInView(TestWindow ui, string name)
+    {
+        var (scroll, element) = (ui.Find<ScrollViewer>("Scroll"), ui.Find<FrameworkElement>(name));
+        var bounds = element.TransformToAncestor(scroll).TransformBounds(new Rect(element.RenderSize));
+        Assert.True(element.IsVisible && bounds.Top >= -0.5 && bounds.Bottom <= scroll.ViewportHeight + 0.5, $"{name}: {bounds}, {scroll.ViewportHeight}");
+    }
+
+    [Fact]
+    public Task T_C1_a_whole_day_is_drawn_as_288_buckets() => UiThread.Run(async () =>
+    {
+        // 每五分鐘一桶。每 48 桶缺 6 桶，另有一段沒有耗時。
+        var start = new DateTime(2026, 8, 1);
+        var path = Write("day.log", ["#Fields: date time cs-uri-stem sc-status time-taken sc-bytes", .. Enumerable.Range(0, 288)
+            .Where(i => i % 48 < 42 || i == 287)
+            .SelectMany(i => Enumerable.Range(0, 1 + i % 7).Select(n =>
+                $"{start.AddMinutes(5 * i):yyyy-MM-dd HH:mm:ss} /p {(n % 5 == 4 ? 500 : 200)} {(i is > 100 and < 120 ? "-" : 50 + i % 90)} 1024"))]);
+        var ui = Open();
+        ui.Picker.Next = [path];
+        ui.Shell.OpenFilesCommand.Execute();
+        await Ready(ui);
+        ui.Shell.StartImportCommand.Execute();
+        await Until(() => ui.Shell.IsResults);
+        ui.Shell.Explorer!.Tab = ExplorerTab.Analysis;
+        var analysis = ui.Shell.Explorer.Analysis!;
+        await Analyzed(analysis);
+        Assert.Equal(288, analysis.Rows.Count);
+        Assert.StartsWith("每桶 5 分鐘", analysis.TrendText);
+        ui.Capture("003c-17-dense-requests-1360x820");
+        analysis.MetricIndex = 2;
+        await ShowChart(ui);
+        ui.Capture("003c-18-dense-latency-1360x820");
+        await ui.Drag(ui.Find<TrendChart>("Chart"), At(ui, 200), At(ui, 150));
+        await Analyzed(analysis);
+        Assert.Equal((150, 200), analysis.SelectedBuckets);
+
+        // 表格只建立看得見的列。
+        analysis.IsTableOpen = true;
+        await TestWindow.Idle();
+        var table = ui.Find<ListView>("BucketTable");
+        Assert.InRange(Enumerable.Range(0, 288).Count(i => table.ItemContainerGenerator.ContainerFromIndex(i) is not null), 1, 60);
+        await Close(ui);
+    });
+
     [Theory]
     [InlineData(1360, 820)]
     [InlineData(1024, 700)]
@@ -179,6 +223,7 @@ public sealed partial class RealImportTests
         await Analyzed(analysis);
         Assert.Equal("4｜66.67%｜1｜900 ms｜700 B｜70 B", Values(analysis));
         Assert.Equal("Chart", TestWindow.Focused);
+        AssertInView(ui, "Chart");
         ui.Capture($"003c-06-keyboard-chart-{width}x{height}");
         await ui.Press(Key.LeftShift, Key.Right);
         Assert.Equal((1, 2), analysis.PreviewBuckets);
@@ -217,6 +262,7 @@ public sealed partial class RealImportTests
         Assert.Equal(("時段終點（UTC，不包含）", "終點必須晚於起點。", "4"),
             (TestWindow.Focused, ui.Find<TextBlock>("EndErrorText").Text, analysis.SummaryItems[0].Value));
         AssertFits(ui);
+        AssertInView(ui, "EndErrorText");
         ui.Capture($"003c-08-period-error-{width}x{height}");
         analysis.StartText = "2026-08-01 10:01:59.9999999";
         await ui.Press(Key.Enter);

@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Clio.Presentation;
 
 namespace Clio.Desktop;
@@ -191,6 +192,12 @@ public sealed class TrendChart : FrameworkElement
         {
             StopDragging();
             e.Handled = model.CancelSelection();
+        }
+
+        if (e.Handled)
+        {
+            // 套用後上方會多出說明文字，等版面更新再把整張圖捲入畫面。
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => BringIntoView());
         }
     }
 

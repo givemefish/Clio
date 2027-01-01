@@ -130,9 +130,9 @@
                 </WrapPanel>
 
                 <!-- 摘要 -->
-                <Grid MinHeight="92">
+                <Grid x:Name="SummaryArea" MinHeight="92">
                     <TextBlock x:Name="SummaryMessage" Text="{Binding Summary.Message}" Style="{StaticResource Note}" AutomationProperties.LiveSetting="Polite" />
-                    <ItemsControl x:Name="SummaryList" ItemsSource="{Binding SummaryItems}" Focusable="False" AutomationProperties.Name="摘要">
+                    <ItemsControl x:Name="SummaryList" VerticalAlignment="Top" SizeChanged="OnSummarySizeChanged" ItemsSource="{Binding SummaryItems}" Focusable="False" AutomationProperties.Name="摘要">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>

@@ -59,10 +59,21 @@ public partial class AnalysisView : UserControl
     private void OnScrollSizeChanged(object sender, SizeChangedEventArgs e) =>
         Chart.Height = Math.Clamp(e.NewSize.Height - 12, MinimumChartHeight, MaximumChartHeight);
 
+    /// <summary>重新查詢時保留摘要原本的高度，下方的圖才不會跳動。</summary>
+    private void OnSummarySizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Height > 0)
+        {
+            SummaryArea.MinHeight = e.NewSize.Height;
+        }
+    }
+
     private static void FocusAll(TextBox box)
     {
         box.Focus();
         box.SelectAll();
+        // 連同下方的錯誤訊息一起捲入畫面。
+        (box.Parent as FrameworkElement)?.BringIntoView();
     }
 
     private void OnConditionKeyDown(object sender, KeyEventArgs e)

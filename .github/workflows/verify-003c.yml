@@ -46,7 +46,7 @@ jobs:
       - name: screenshots
         if: always()
         run: |
-          New-Item -ItemType Directory -Force docs/deliveries/003c | Out-Null
+          Remove-Item docs/deliveries/003c -Recurse -Force -ErrorAction Ignore; New-Item -ItemType Directory -Force docs/deliveries/003c | Out-Null
           Get-ChildItem "$env:RUNNER_TEMP\shots\003c-*.png" -ErrorAction Ignore | ForEach-Object { Copy-Item $_ ("docs/deliveries/003c/" + $_.Name.Substring(5)) }
           Get-ChildItem "$env:RUNNER_TEMP\shots125\003c-*.png" -ErrorAction Ignore | ForEach-Object { Copy-Item $_ ("docs/deliveries/003c/sys125-" + $_.Name.Substring(5)) }
           git config user.name "github-actions[bot]"
