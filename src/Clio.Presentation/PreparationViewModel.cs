@@ -68,7 +68,7 @@ public sealed class PreparedSourceViewModel : ObservableObject
 
     public string Host { get => _host ?? _source.Attribution.Host ?? ""; set => Edit(ref _host, value); }
 
-    public string Site { get => _site ?? _source.Attribution.Site ?? ""; set => Edit(ref _site, value); }
+    public string Site { get => _site ?? Estimated.Site ?? ""; set => Edit(ref _site, value); }
 
     /// <summary>已知的衝突。關閉自動辨識不會重新判斷，因此沿用先前的結果。</summary>
     public bool HasConflict => _hasConflict;
@@ -77,7 +77,7 @@ public sealed class PreparedSourceViewModel : ObservableObject
     public bool HasSiteConflict => _source.Attribution.HasSiteConflict;
 
     public string Evidence => !_detectHosts && _host is null
-        ? DisplayText.WithConflict("未啟用", _hasConflict, HasSiteConflict)
+        ? DisplayText.WithSite("未啟用", Attribution)
         : DisplayText.Evidence(Attribution);
 
     public override string ToString() => Path;
@@ -96,7 +96,13 @@ public sealed class PreparedSourceViewModel : ObservableObject
         SourceSelectionViewModel.Clean(Site),
         _host is null ? _source.Attribution.Evidence : HostEvidence.Manual,
         HasConflict,
-        HasSiteConflict);
+        HasSiteConflict,
+        _site is null && Estimated.IsFromRule);
+
+    /// <summary>未手動指定時的站台。主機修改後可能改為符合或不再符合已儲存的規則。</summary>
+    private (string? Site, bool IsFromRule) Estimated => _source.SiteCandidates is { } candidates
+        ? candidates.Resolve(SourceSelectionViewModel.Clean(Host), _host is not null, _hasConflict)
+        : (_source.Attribution.Site, _source.Attribution.IsSiteFromRule);
 
     internal LogSource Confirmed => _source with { Attribution = Attribution, IsSiteManual = _site is not null };
 

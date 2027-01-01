@@ -29,10 +29,57 @@ public enum HostEvidence
 /// <param name="Evidence">主機的判定依據。</param>
 /// <param name="HasConflict">已知同一依據對應多台主機。未手動指定時主機為 <see langword="null"/>。手動指定、清空或關閉自動辨識後仍保留此標記。</param>
 /// <param name="HasSiteConflict">檔案含有多個不同的 <c>s-sitename</c>。未手動指定時站台為 <see langword="null"/>。</param>
+/// <param name="IsSiteFromRule">站台由已儲存的資料夾規則決定。</param>
 public sealed record SourceAttribution(
-    string? Environment, string? Host, string? Site, HostEvidence Evidence, bool HasConflict = false, bool HasSiteConflict = false)
+    string? Environment, string? Host, string? Site, HostEvidence Evidence, bool HasConflict = false, bool HasSiteConflict = false,
+    bool IsSiteFromRule = false)
 {
     public static readonly SourceAttribution Unknown = new(null, null, null, HostEvidence.None);
+}
+
+/// <summary>判定站台所需的依據。確認表修改主機後，以同一份依據重新判定。</summary>
+/// <param name="Field">檔案中的 <c>s-sitename</c>。</param>
+/// <param name="HasConflict">檔案含有多個不同的 <c>s-sitename</c>。</param>
+/// <param name="Folder">檔案直屬的 <c>W3SVC數字</c> 資料夾。</param>
+/// <param name="IndependentHost">不靠資料夾規則得到的主機。無法辨識或互相衝突時為 <see langword="null"/>。</param>
+/// <param name="Rules">完整資料夾相符的已儲存規則，最後一條為現行規則。</param>
+public sealed record SiteCandidates(
+    string? Field, bool HasConflict, string? Folder, string? IndependentHost, IReadOnlyList<FolderRule> Rules)
+{
+    /// <summary>
+    /// <c>s-sitename</c> → 主機也相符的規則 → 直屬資料夾 → 只有資料夾相符的規則 → 未指定。
+    /// 手動站台由呼叫端優先處理。
+    /// </summary>
+    /// <param name="host">目前採用的主機。</param>
+    /// <param name="isHostManual">主機由使用者指定，本身即為獨立依據。</param>
+    /// <param name="hasHostConflict">已知的主機衝突。</param>
+    public (string? Site, bool IsFromRule) Resolve(string? host, bool isHostManual, bool hasHostConflict)
+    {
+        if (HasConflict || Field is not null)
+        {
+            return (HasConflict ? null : Field, false);
+        }
+
+        // 規則提供的主機不能驗證規則本身，因此須與獨立依據一致。
+        if (host is not null && !hasHostConflict && (isHostManual || Same(host, IndependentHost)))
+        {
+            var sites = Rules
+                .Where(r => Same(r.Host, host) && !string.IsNullOrWhiteSpace(r.Site))
+                .Select(r => r.Site)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (sites.Count == 1)
+            {
+                return (sites[0], true);
+            }
+        }
+
+        return Folder is not null ? (Folder, false)
+            : Rules.LastOrDefault()?.Site is { } site && !string.IsNullOrWhiteSpace(site) ? (site, true)
+            : (null, false);
+    }
+
+    private static bool Same(string? left, string? right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>本次匯入的一個來源檔案。</summary>
@@ -53,6 +100,9 @@ public sealed record LogSource(
 
     /// <summary>預覽範圍內唯一的 <c>s-ip</c>，可供建立 IP 對照。沒有或不只一個時為 <see langword="null"/>。</summary>
     public string? ServerIp { get; init; }
+
+    /// <summary>預覽得到的站台依據。沒有時沿用 <see cref="Attribution"/> 的站台。</summary>
+    public SiteCandidates? SiteCandidates { get; init; }
 
     /// <summary>檔案所在的完整資料夾，是對應規則的識別。不同根目錄下的相同相對路徑不會混淆。</summary>
     public string Folder

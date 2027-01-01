@@ -121,7 +121,7 @@ public sealed class ImportService(ISessionStore store, ISourceRuleStore rules, I
                 }
             }
 
-            attributions[source.Id] = AttributionResolver.Confirm(source, seen);
+            attributions[source.Id] = AttributionResolver.Confirm(source, seen, request.Rules);
             completed++;
         }
 
@@ -175,8 +175,9 @@ public sealed class ImportService(ISessionStore store, ISourceRuleStore rules, I
         }
     }
 
-    /// <summary>只有依據改變而名稱相同時，來源樹的分組不變，不需提示。</summary>
+    /// <summary>只有主機依據改變而名稱相同時，來源樹的分組不變，不需提示。站台是否套用規則會顯示在畫面，改變時須提示。</summary>
     private static bool IsChanged(SourceAttribution before, SourceAttribution after) =>
         before.Host != after.Host || before.Site != after.Site
-        || before.HasConflict != after.HasConflict || before.HasSiteConflict != after.HasSiteConflict;
+        || before.HasConflict != after.HasConflict || before.HasSiteConflict != after.HasSiteConflict
+        || before.IsSiteFromRule != after.IsSiteFromRule;
 }
