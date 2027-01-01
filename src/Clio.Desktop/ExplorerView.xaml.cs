@@ -13,6 +13,8 @@ public partial class ExplorerView : UserControl
     /// <summary>視窗寬度達到此值時並排顯示，否則以明細覆蓋清單。</summary>
     private const double WideWindowWidth = 1100;
     private const double MinimumPathWidth = 160;
+    private const double MinimumListWidth = 480;
+    private const double MinimumDetailWidth = 280;
 
     public static readonly DependencyProperty OpenFilesCommandProperty =
         DependencyProperty.Register(nameof(OpenFilesCommand), typeof(ICommand), typeof(ExplorerView));
@@ -35,8 +37,10 @@ public partial class ExplorerView : UserControl
             window.SizeChanged += (_, _) => UpdateWidth(window.ActualWidth);
             UpdateWidth(window.ActualWidth);
         };
-        Splitter.DragCompleted += (_, _) => _detailWidth = DetailColumn.ActualWidth;
-        Splitter.KeyUp += (_, _) => _detailWidth = DetailColumn.ActualWidth;
+        Results.SizeChanged += (_, _) => LimitDetailWidth();
+        // Width 是使用者調整的值。視窗縮小時 ActualWidth 會受限，不可拿來覆寫偏好。
+        Splitter.DragCompleted += (_, _) => _detailWidth = DetailColumn.Width.Value;
+        Splitter.KeyUp += (_, _) => _detailWidth = DetailColumn.Width.Value;
     }
 
     public ICommand? OpenFilesCommand
@@ -162,12 +166,19 @@ public partial class ExplorerView : UserControl
 
         // 拖曳分隔線會改寫兩欄的寬度，每次都重設。
         ListColumn.Width = new GridLength(1, GridUnitType.Star);
-        ListColumn.MinWidth = sideBySide ? 480 : 0;
+        ListColumn.MinWidth = sideBySide ? MinimumListWidth : 0;
         DetailColumn.Width = new GridLength(sideBySide ? _detailWidth : 0);
-        DetailColumn.MinWidth = sideBySide ? 280 : 0;
+        DetailColumn.MinWidth = sideBySide ? MinimumDetailWidth : 0;
+        LimitDetailWidth();
         Grid.SetColumn(DetailPanel, covering ? 0 : 2);
         Grid.SetColumnSpan(DetailPanel, covering ? 3 : 1);
     }
+
+    /// <summary>
+    /// 保留清單最小寬度，其餘才給明細。取外層 Results 的寬度，因為內容過寬時 Layout 本身會被撐大。
+    /// </summary>
+    private void LimitDetailWidth() =>
+        DetailColumn.MaxWidth = Math.Max(MinimumDetailWidth, Results.ActualWidth - MinimumListWidth - Splitter.Width);
 
     private void FocusList()
     {

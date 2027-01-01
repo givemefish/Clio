@@ -242,6 +242,86 @@ public class MainWindowTests
         Assert.Equal(340, ui.Find<Border>("DetailPanel").ActualWidth, 1.0);
     });
 
+    [Theory]
+    [InlineData(1360, 1120, 20, 740)]
+    [InlineData(1600, 1360, 32, 980)]
+    public Task R1_widened_detail_stays_usable_after_the_window_shrinks(
+        int before, int after, int steps, int widened) => UiThread.Run(async () =>
+    {
+        using var ui = new TestWindow(before, 820);
+        var detail = ui.Find<Border>("DetailPanel");
+        var close = ui.Find<Button>("CloseDetailButton");
+        await OpenWidenedDetail(ui, steps);
+        Assert.Equal(widened, detail.ActualWidth, 1.0);
+        ui.Capture($"15-widened-{before}x820");
+
+        ui.Window.Width = after;
+        await TestWindow.Idle();
+        Assert.True(ui.Find<Border>("ListPanel").IsVisible);
+        Assert.InRange(ui.Find<Border>("ListPanel").ActualWidth, 479, 481);
+        AssertInside(ui, close);
+        AssertInside(ui, detail);
+        ui.Capture($"16-widened-{before}-to-{after}x820");
+
+        await ui.Click(close);
+        Assert.Null(ui.Shell.Explorer!.Detail);
+        Assert.Equal("3", ui.Shell.Explorer.SelectedRequest!.Line);
+        Assert.Equal("A.log:3", TestWindow.Focused);
+
+        // 重新開啟後仍受限，Esc 也回到原列。
+        await ui.Press(Key.Enter);
+        AssertInside(ui, close);
+        await ui.Press(Key.Escape);
+        Assert.Null(ui.Shell.Explorer.Detail);
+        Assert.Equal("A.log:3", TestWindow.Focused);
+
+        // 空間恢復時還原使用者調整的寬度。
+        await ui.Press(Key.Enter);
+        ui.Window.Width = before;
+        await TestWindow.Idle();
+        Assert.Equal(widened, detail.ActualWidth, 1.0);
+    });
+
+    [Fact]
+    public Task R1_widened_detail_survives_the_covering_layout() => UiThread.Run(async () =>
+    {
+        using var ui = new TestWindow(1360, 820);
+        var detail = ui.Find<Border>("DetailPanel");
+        var close = ui.Find<Button>("CloseDetailButton");
+        await OpenWidenedDetail(ui, 20);
+
+        ui.Window.Width = 1024;
+        await TestWindow.Idle();
+        Assert.False(ui.Find<Border>("ListPanel").IsVisible);
+        AssertInside(ui, close);
+        await ui.Click(close);
+        Assert.Equal("A.log:3", TestWindow.Focused);
+        await ui.Press(Key.Enter);
+        AssertInside(ui, close);
+
+        ui.Window.Width = 1120;
+        await TestWindow.Idle();
+        Assert.True(ui.Find<Border>("ListPanel").IsVisible);
+        AssertInside(ui, close);
+
+        ui.Window.Width = 1360;
+        await TestWindow.Idle();
+        Assert.Equal(740, detail.ActualWidth, 1.0);
+    });
+
+    private static async Task OpenWidenedDetail(TestWindow ui, int steps)
+    {
+        await ui.Import(DemoScenario.Samples);
+        ui.Shell.Explorer!.SelectedRequest = ui.Shell.Explorer.Requests[0];
+        ui.Shell.Explorer.OpenDetailCommand.Execute();
+        await TestWindow.Idle();
+        ui.Find<GridSplitter>("Splitter").Focus();
+        for (var i = 0; i < steps; i++)
+        {
+            await ui.Press(Key.Left);
+        }
+    }
+
     [Fact]
     public Task A5_failure_empty_and_issue_only_screens() => UiThread.Run(async () =>
     {

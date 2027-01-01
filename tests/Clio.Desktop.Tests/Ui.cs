@@ -140,6 +140,16 @@ internal sealed class TestWindow : IDisposable
         await Idle();
     }
 
+    /// <summary>以系統滑鼠輸入點選元件中央。</summary>
+    public async Task Click(FrameworkElement element)
+    {
+        Assert.True(Native.GetForegroundWindow() == new WindowInteropHelper(Window).Handle, "測試視窗不在前景，無法點選。");
+        var point = element.PointToScreen(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
+        Native.Click((int)point.X, (int)point.Y);
+        await Task.Delay(60);
+        await Idle();
+    }
+
     public static string Focused => Keyboard.FocusedElement switch
     {
         ListViewItem { DataContext: RowViewModel row } => $"{row.Source}:{row.Line}",
@@ -189,6 +199,19 @@ internal static class Native
 
     [DllImport("user32.dll")]
     private static extern void keybd_event(byte key, byte scan, uint flags, nuint extra);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll")]
+    private static extern void mouse_event(uint flags, int x, int y, uint data, nuint extra);
+
+    public static void Click(int x, int y)
+    {
+        SetCursorPos(x, y);
+        mouse_event(0x0002, 0, 0, 0, 0);
+        mouse_event(0x0004, 0, 0, 0, 0);
+    }
 
     public static void Key(int virtualKey, bool down)
     {
