@@ -11,7 +11,7 @@ public enum StatusTone
     ServerError,
 }
 
-public abstract class RowViewModel(EntryKey key, SourceInfo source)
+public abstract class RowViewModel(EntryKey key, SourceInfo source) : ObservableObject
 {
     public EntryKey Key { get; } = key;
 
@@ -42,7 +42,10 @@ public abstract class RowViewModel(EntryKey key, SourceInfo source)
 
 public sealed class RequestRowViewModel(RequestSummary summary, SourceInfo source, TimeZoneInfo zone) : RowViewModel(summary.Key, source)
 {
-    public string Time { get; } = DisplayText.Time(summary.TimeUtc, zone);
+    private string _time = DisplayText.Time(summary.TimeUtc, zone);
+
+    /// <summary>一律含日期，跨日與切換時區時不會誤認。</summary>
+    public string Time { get => _time; private set => Set(ref _time, value); }
 
     public string Method { get; } = DisplayText.Text(summary.Method);
 
@@ -56,6 +59,12 @@ public sealed class RequestRowViewModel(RequestSummary summary, SourceInfo sourc
 
     public override string AccessibleName =>
         $"HTTP {Status}，路徑 {Path}，方法 {Method}，時間 {Time}，耗時毫秒 {Duration}，{Host}，{Source} 第 {Line} 行";
+
+    internal void ShowTime(TimeZoneInfo zone)
+    {
+        Time = DisplayText.Time(summary.TimeUtc, zone);
+        Raise(nameof(AccessibleName));
+    }
 
     private static StatusTone ToneOf(int? status) => status switch
     {

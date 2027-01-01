@@ -15,7 +15,6 @@ public sealed class ExplorerViewModel : ObservableObject
 
     private readonly ILogQueryService _queries;
     private readonly SessionSummary _session;
-    private readonly TimeZoneInfo _zone;
 
     private CancellationTokenSource _pageCancellation = new();
     private CancellationTokenSource _detailCancellation = new();
@@ -31,11 +30,12 @@ public sealed class ExplorerViewModel : ObservableObject
     private RowViewModel? _selectedRow;
     private DetailViewModel? _detail;
 
-    internal ExplorerViewModel(ILogQueryService queries, SessionSummary session, TimeZoneInfo zone)
+    internal ExplorerViewModel(ILogQueryService queries, SessionSummary session, TimeZoneSelection timeZone)
     {
         _queries = queries;
         _session = session;
-        _zone = zone;
+        TimeZone = timeZone;
+        TimeZone.Changed += ShowTimes;
         Selection = new(session.Sources);
         _tab = RequestCount == 0 && IssueCount > 0 ? ExplorerTab.Issues : ExplorerTab.Requests;
 
@@ -60,6 +60,8 @@ public sealed class ExplorerViewModel : ObservableObject
 
     /// <summary>來源樹、標籤與查詢範圍共用的選取狀態。</summary>
     public SourceSelectionViewModel Selection { get; }
+
+    public TimeZoneSelection TimeZone { get; }
 
     public string ImportedText => $"已匯入 {_session.Sources.Count} 個檔案";
 
@@ -222,8 +224,20 @@ public sealed class ExplorerViewModel : ObservableObject
     /// <summary>被新的工作階段取代時呼叫。之後回來的查詢結果都會捨棄。</summary>
     internal void Deactivate()
     {
+        TimeZone.Changed -= ShowTimes;
         CloseDetail();
         Restart(ref _pageCancellation);
+    }
+
+    /// <summary>只重寫目前一頁的時間文字。列物件不變，因此保留選取、頁碼與捲動位置，也不需重新查詢。</summary>
+    private void ShowTimes()
+    {
+        foreach (var row in _requests)
+        {
+            row.ShowTime(TimeZone.Zone);
+        }
+
+        _detail?.ShowTime(TimeZone.Zone);
     }
 
     private static CancellationTokenSource Restart(ref CancellationTokenSource current)
@@ -261,7 +275,7 @@ public sealed class ExplorerViewModel : ObservableObject
                 var page = await _queries.GetRequestsAsync(query, current.Token);
                 if (current == _pageCancellation)
                 {
-                    Requests = [.. page.Items.Select(r => new RequestRowViewModel(r, Selection.Info(r.Key.SourceId), _zone))];
+                    Requests = [.. page.Items.Select(r => new RequestRowViewModel(r, Selection.Info(r.Key.SourceId), TimeZone.Zone))];
                 }
             }
             else
@@ -360,7 +374,7 @@ public sealed class ExplorerViewModel : ObservableObject
             }
             else
             {
-                detail.Show(new(result, row, _zone));
+                detail.Show(new(result, row, TimeZone.Zone));
             }
         }
         catch (Exception)

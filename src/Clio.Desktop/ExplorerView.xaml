@@ -55,7 +55,11 @@
                         <TextBlock Text="{Binding ImportedText}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource SuccessText}" />
                     </StackPanel>
                 </Border>
-                <TextBlock Text="時間以本機時區顯示" Style="{StaticResource MutedText}" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="顯示時間" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
+                    <ComboBox x:Name="TimeZoneBox" ItemsSource="{Binding TimeZone.Options}" SelectedIndex="{Binding TimeZone.SelectedIndex}"
+                              AutomationProperties.Name="顯示時間的時區" MinWidth="140" FontSize="13" />
+                </StackPanel>
             </WrapPanel>
 
             <Grid x:Name="Layout">
@@ -266,7 +270,7 @@
                             <TextBlock Text="{Binding EmptyText}" Style="{StaticResource MutedText}" Visibility="{Binding IsPageEmpty, Converter={StaticResource Visible}}" />
                             <StackPanel Visibility="{Binding LoadFailed, Converter={StaticResource Visible}}">
                                 <TextBlock Text="無法載入這一頁。" HorizontalAlignment="Center" />
-                                <Button Content="重試" TabIndex="2" Command="{Binding RetryPageCommand}" HorizontalAlignment="Center" Margin="0,10,0,0" />
+                                <Button x:Name="RetryPageButton" Content="重試" TabIndex="2" Command="{Binding RetryPageCommand}" Click="OnRetryPageClick" HorizontalAlignment="Center" Margin="0,10,0,0" />
                             </StackPanel>
                         </StackPanel>
 
