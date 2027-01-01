@@ -1,0 +1,62 @@
+name: Clio 001 Windows acceptance
+on:
+  push:
+    branches: [acceptance/001-windows-38c4035]
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select installed .NET 10 SDK
+        shell: pwsh
+        run: |
+          $sdk = dotnet --list-sdks | Where-Object { $_ -match '^10\.0\.\d+ ' } | Select-Object -Last 1
+          if (!$sdk) { throw 'No .NET 10 SDK' }
+          @{ sdk = @{version = $sdk.Split(' ')[0]} } | ConvertTo-Json | Set-Content global.json
+          dotnet --version
+      - name: Build and run original tests
+        shell: pwsh
+        run: |
+          dotnet build -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet test -c Release
+      - name: Independent acceptance checks
+        if: always()
+        run: dotnet run --project qa001/Probe.csproj -c Release
+      - name: Verify W3C files written by IIS on loopback
+        if: always()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module ServerManager
+          $features = 'Web-Server','Web-Http-Logging','Web-Static-Content','Web-Mgmt-Tools','Web-Scripting-Tools'
+          if (Get-WindowsFeature -Name $features | Where-Object { !$_.Installed }) {
+            Install-WindowsFeature -Name $features
+          }
+          Start-Service W3SVC
+          $appcmd = "$env:SystemRoot\System32\inetsrv\appcmd.exe"
+          $web = "$env:SystemDrive\inetpub\clioAcceptance"
+          New-Item -Path $web -ItemType Directory -Force | Out-Null
+          'Clio fixture' | Set-Content "$web\clio-ok.txt" -Encoding Ascii
+          & $appcmd add site /name:ClioAcceptance /id:17741 /bindings:http/127.0.0.1:50881: "/physicalPath:$web"
+          & $appcmd set site ClioAcceptance /logFile.enabled:true /logFile.logFormat:W3C "/logFile.directory:$env:SystemDrive\inetpub\logs\LogFiles"
+          & $appcmd list site ClioAcceptance
+          $url = 'http://127.0.0.1:50881'
+          Start-Sleep -Seconds 2
+          curl.exe -s -o NUL -w '%{http_code}\n' "$url/clio-ok.txt"
+          curl.exe -s -o NUL -w '%{http_code}\n' "$url/clio-missing.txt"
+          $dir = "$env:SystemDrive\inetpub\logs\LogFiles\W3SVC17741"
+          for ($i = 0; $i -lt 15; $i++) {
+            netsh http flush logbuffer | Out-Null
+            Start-Sleep -Seconds 2
+            $files = @(Get-ChildItem -Path "$dir\*.log" -ErrorAction SilentlyContinue)
+            if ($files.Count -and (Select-String -Path $files.FullName -SimpleMatch 'clio-missing.txt' -Quiet)) { break }
+          }
+          if (!$files.Count) { throw 'IIS did not write W3C logs' }
+          $paths = $files.FullName
+          dotnet run --project qa001/Probe.csproj -c Release -- @paths
