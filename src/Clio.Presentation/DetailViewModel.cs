@@ -71,6 +71,7 @@ public sealed class RequestDetailContent(RequestDetail detail, RequestRowViewMod
     [
         new("時間", DisplayText.Time(detail.Summary.TimeUtc, zone, withOffset: true)),
         new("方法", row.Method),
+        new("HTTP 狀態", row.Status),
         new("耗時", DisplayText.Grouped(detail.Summary.TimeTakenMilliseconds, " ms")),
         new("子狀態", DisplayText.Plain(detail.SubStatus)),
         new("Win32 狀態", DisplayText.Plain(detail.Win32Status)),

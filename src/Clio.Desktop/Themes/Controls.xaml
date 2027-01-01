@@ -498,7 +498,7 @@
             <Border Background="{DynamicResource SurfaceAlt}" CornerRadius="5" Padding="10,6">
                 <ItemsControl ItemsSource="{Binding Fields}" FontFamily="{StaticResource MonoFont}" Focusable="False" />
             </Border>
-            <TextBlock Text="欄位依原始名稱與順序顯示。Query、Cookie、使用者名稱與自訂欄位的值已隱藏。" TextWrapping="Wrap"
+            <TextBlock Text="欄位依原始名稱與順序顯示。Query、Cookie、授權資訊、使用者名稱、自訂欄位及其他可能含敏感資料的欄位只顯示 ••••。" TextWrapping="Wrap"
                        Style="{StaticResource MutedText}" FontSize="12" Margin="0,8,0,0" />
         </StackPanel>
     </DataTemplate>

@@ -27,4 +27,10 @@
     <Compile Include="../Clio.Presentation.Tests/StoredSamples.cs" Link="StoredSamples.cs" />
   </ItemGroup>
 
+  <!-- 002E：與匯入測試共用的合成 Log 文字與延後查詢 -->
+  <ItemGroup>
+    <Compile Include="../Clio.Import.Tests/SampleLogs.cs" Link="SampleLogs.cs" />
+    <Compile Include="../Clio.Import.Tests/GatedQueries.cs" Link="GatedQueries.cs" />
+  </ItemGroup>
+
 </Project>

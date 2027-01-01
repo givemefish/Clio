@@ -51,7 +51,7 @@ public sealed class ExplorerTests : ImportFixture
     public Task D6_D7_real_multi_host_files_merge_by_time() => UiThread.Run(async () =>
     {
         var samples = SampleData.M();
-        var paths = samples.Select(f => Write($"{f.Source.Id}/{f.Source.DisplayName}", Text(f))).ToArray();
+        var paths = samples.Select(f => Write($"{f.Source.Id}/{f.Source.DisplayName}", SampleLogs.Text(f))).ToArray();
         var explorer = await ImportAsync(paths, rows =>
         {
             foreach (var (row, file) in rows.Zip(samples))
@@ -81,22 +81,6 @@ public sealed class ExplorerTests : ImportFixture
         await Loaded(explorer);
         Assert.Equal(["8", "7", "6", "1"], explorer.Issues.Select(i => i.Line));
     });
-
-    /// <summary>依合成資料的預期結果還原成 W3C 文字，行號一致。</summary>
-    private static string Text(SampleFile file)
-    {
-        var requests = file.Requests.ToDictionary(r => r.Summary.Key.LineNumber, r => r.Summary);
-        var issues = file.Issues.ToDictionary(i => i.Key.LineNumber, i => i.Kind);
-        var timed = file.Requests[0].Summary.TimeUtc is not null;
-        var fields = requests.Keys.Min() - 1;
-        return string.Join('\n', Enumerable.Range(1, (int)requests.Keys.Union(issues.Keys).Max()).Select(line =>
-            line == fields ? $"#Fields: {(timed ? "date time " : "")}cs-method cs-uri-stem sc-status time-taken"
-            : requests.TryGetValue(line, out var r)
-                ? $"{(timed ? $"{r.TimeUtc:yyyy-MM-dd HH:mm:ss} " : "")}{r.Method} {r.UriStem} {r.Status} {r.TimeTakenMilliseconds?.ToString() ?? "-"}"
-            : !issues.TryGetValue(line, out var kind) ? "#Software: synthetic"
-            : kind == IssueKind.InvalidNumber ? "2026-08-01 06:32:30 GET /broken 200 bad"
-            : "broken"));
-    }
 
     private async Task<ExplorerViewModel> ImportAsync(string[] paths, Action<IReadOnlyList<PreparedSourceViewModel>>? edit = null)
     {
