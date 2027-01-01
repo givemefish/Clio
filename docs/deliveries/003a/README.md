@@ -1,6 +1,6 @@
 # 003A 交付說明 · 查詢契約與時間分桶
 
-**狀態**　待 Codex 驗收。對應[任務書](../../tasks/003a-contracts.md)、[統計定義與架構](../../design/003-architecture.md)與[樣本 T](../../tasks/003.md)。以含 PR #17 的 `main`（`621a388`）為基礎。
+**狀態**　驗收問題 [R1 至 R3](#驗收修正)已修正，待 Codex 複驗。對應[任務書](../../tasks/003a-contracts.md)、[統計定義與架構](../../design/003-architecture.md)與[樣本 T](../../tasks/003.md)。以含 PR #17 的 `main`（`621a388`）為基礎。
 
 本階段只有契約、純函式與測試，沒有接資料庫或畫面，因此沒有截圖。
 
@@ -12,10 +12,9 @@
 | `Clio.Application/AnalysisResults.cs` | 摘要、桶、分組列，以及比例、P95 與傳輸量的值型別 |
 | `Clio.Application/BucketLayout.cs` | 粒度選擇、桶範圍、時間所屬的桶與框選 |
 | `Clio.Application/Groups.cs` | 群組鍵、來源分組與名稱比對規則 |
-| `Clio.Application/Queries.cs` | 新增 `SourceScope.Narrow`，既有成員不變 |
+| `Clio.Application/Queries.cs` | 新增 `SourceScope.Narrow`，`Ids` 改為唯讀快照 |
 | `Clio.Presentation` | 名稱去空白的函式移到 `SourceNames.Clean`，來源樹與分組共用。行為不變 |
 | `tests/Clio.Application.Tests`（新專案） | 契約測試，以及樣本 T 產生器 `SampleT` |
-| `README.md` | 更正 002E 為已通過並合併，補上 PR #17 與 003A |
 
 002 的 `ILogQueryService`、`PageQuery` 與呼叫端都沒有修改。
 
@@ -78,13 +77,25 @@ Ubuntu 24.04 x64，SDK 10.0.116。Release 建置 0 警告、0 錯誤。
 
 | 專案 | 通過 | 失敗 | 略過 |
 | --- | --- | --- | --- |
-| Application（新增） | 54 | 0 | 0 |
+| Application（新增） | 57 | 0 | 0 |
 | W3c | 60 | 0 | 0 |
 | Import | 79 | 0 | 0 |
 | Presentation（新增 2） | 83 | 0 | 0 |
 | Storage | 26 | 0 | 1，需要 Windows 檔案鎖定 |
 
 未使用 GitHub Actions。
+
+## 驗收修正
+
+對應 [PR #18 的驗收報告](https://github.com/givemefish/Clio/blob/48fc382496f0f18b0d9636f0d4537024205f8888/docs/reviews/003a-pr-18.md)。
+
+| 編號 | 修正 | 回歸測試 |
+| --- | --- | --- |
+| R1 | `SourceScope.Ids` 改為唯讀集合，不再交出內部陣列 | `A1_scope_ids_cannot_be_rewritten`，既有 002 選取由 Presentation 與 Storage 測試涵蓋 |
+| R2 | `SourceGroup` 在建構時複製成唯讀快照。`SourceIds` 沒有 `init`，`with` 無法換入外部清單 | `A1_group_members_are_snapshots_on_every_creation_path` |
+| R3 | README 還原為 `main` 的內容 | 本 PR 已無 README 差異 |
+
+同類問題一併修正：`Trend.Buckets` 也改為唯讀快照，測試為 `A1_trend_buckets_are_snapshots`。
 
 ## 未驗證
 

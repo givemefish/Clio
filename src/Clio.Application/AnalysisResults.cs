@@ -109,7 +109,11 @@ public sealed record TrendBucket(UtcTickRange Range, BaselineCounts Background, 
 /// <param name="Layout">分桶方式。背景沒有任何有效時間時為 <see langword="null"/>。</param>
 /// <param name="Buckets">依時間連續排列，包含沒有請求的桶。</param>
 /// <param name="MissingTime">背景中缺時而未入圖的筆數。</param>
-public sealed record Trend(BucketLayout? Layout, IReadOnlyList<TrendBucket> Buckets, long MissingTime);
+public sealed record Trend(BucketLayout? Layout, IReadOnlyList<TrendBucket> Buckets, long MissingTime)
+{
+    /// <summary>建立時的唯讀快照。</summary>
+    public IReadOnlyList<TrendBucket> Buckets { get; } = Array.AsReadOnly(Buckets.ToArray());
+}
 
 /// <summary>分組的一列。</summary>
 public sealed record GroupRow(GroupKey Key, BaselineCounts Baseline, long Matches);

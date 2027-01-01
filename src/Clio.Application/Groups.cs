@@ -51,6 +51,9 @@ public abstract record GroupKey
 /// <param name="SourceIds">依匯入順序排列。套用時以 <see cref="SourceScope.Narrow"/> 收窄目前範圍。</param>
 public sealed record SourceGroup(GroupKey Key, int Order, IReadOnlyList<int> SourceIds)
 {
+    /// <summary>建立時的唯讀快照，不隨傳入的清單改變，也不能以 <c>with</c> 取代。</summary>
+    public IReadOnlyList<int> SourceIds { get; } = Array.AsReadOnly(SourceIds.ToArray());
+
     /// <summary>依已發布的歸屬分組，規則與來源樹相同，並依 <see cref="Order"/> 排列。</summary>
     /// <param name="sources"><see cref="SessionSummary.Sources"/>，依匯入順序排列。</param>
     /// <param name="dimension"><see cref="GroupDimension.Host"/> 或 <see cref="GroupDimension.Site"/>。</param>
@@ -70,8 +73,7 @@ public sealed record SourceGroup(GroupKey Key, int Order, IReadOnlyList<int> Sou
                 : host.GroupBy(s => SourceNames.Clean(s.Item.Attribution.Site), SourceNames.Comparer)
                     .Select(site => (Key: (GroupKey)new GroupKey.Site(environment.Key, host.Key, site.Key), Sources: site.ToList()))
             orderby members.Sources[0].Index
-            select new SourceGroup(
-                members.Key, members.Sources[0].Index, Array.AsReadOnly(members.Sources.Select(s => s.Item.SourceId).ToArray()));
+            select new SourceGroup(members.Key, members.Sources[0].Index, [.. members.Sources.Select(s => s.Item.SourceId)]);
         return [.. groups];
     }
 }

@@ -44,7 +44,57 @@ public class CriteriaTests
         var groups = SourceGroup.Create(sources, GroupDimension.Host);
         sources.Clear();
         Assert.Equal(3, groups.Count);
-        Assert.Throws<NotSupportedException>(() => ((IList<int>)groups[0].SourceIds)[0] = 9);
+    }
+
+    [Fact]
+    public void A1_scope_ids_cannot_be_rewritten()
+    {
+        int[] input = [1];
+        var scope = SourceScope.Of(input);
+        input[0] = 2;
+
+        AssertReadOnly(scope.Ids);
+        Assert.Equal((true, false), (scope.Contains(1), scope.Contains(2)));
+        Assert.Equal(SourceScope.Of([1]), scope);
+        Assert.Empty(SourceScope.All.Ids);
+        Assert.Empty(SourceScope.None.Ids);
+    }
+
+    [Fact]
+    public void A1_group_members_are_snapshots_on_every_creation_path()
+    {
+        List<int> ids = [1];
+        var created = new SourceGroup(new GroupKey.Host("P", "H"), 0, ids);
+        var copied = created with { Order = 1 };
+        ids[0] = 2;
+        ids.Add(3);
+
+        Assert.All([created, copied], group =>
+        {
+            Assert.Equal([1], group.SourceIds);
+            AssertReadOnly(group.SourceIds);
+            Assert.Equal(SourceScope.Of([1]), SourceScope.All.Narrow(group.SourceIds));
+        });
+        // 沒有 init 存取子，with 無法換成外部清單。
+        Assert.Null(typeof(SourceGroup).GetProperty(nameof(SourceGroup.SourceIds))!.SetMethod);
+        AssertReadOnly(SourceGroup.Create(SampleT.Session(Background.Session).Sources, GroupDimension.Host)[0].SourceIds);
+    }
+
+    [Fact]
+    public void A1_trend_buckets_are_snapshots()
+    {
+        List<TrendBucket> buckets = [new(new(0, 1), new(0, new(0, 0)), MatchMetrics.None)];
+        var trend = new Trend(null, buckets, 0);
+        buckets.Clear();
+
+        AssertReadOnly(trend.Buckets);
+        Assert.Single(trend.Buckets);
+    }
+
+    private static void AssertReadOnly<T>(IReadOnlyList<T> items)
+    {
+        Assert.IsNotType<T[]>(items);
+        Assert.Throws<NotSupportedException>(() => ((IList<T>)items)[0] = items[0]);
     }
 
     [Fact]

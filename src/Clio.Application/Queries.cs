@@ -16,14 +16,14 @@ public sealed class SourceScope : IEquatable<SourceScope>
 
     private readonly int[]? _ids;
 
-    private SourceScope(int[]? ids) => _ids = ids;
+    private SourceScope(int[]? ids) => (_ids, Ids) = (ids, Array.AsReadOnly(ids ?? []));
 
     public bool IsAll => _ids is null;
 
     public bool IsNone => _ids is { Length: 0 };
 
-    /// <summary>去重並由小到大排列的來源 ID。<see cref="IsAll"/> 時為空。</summary>
-    public IReadOnlyList<int> Ids => _ids ?? [];
+    /// <summary>去重並由小到大排列的來源 ID，無法改寫。<see cref="IsAll"/> 時為空。</summary>
+    public IReadOnlyList<int> Ids { get; }
 
     /// <summary>指定的來源集合。不屬於工作階段的 ID 查無資料，不會擴張範圍。</summary>
     public static SourceScope Of(IEnumerable<int> ids)
