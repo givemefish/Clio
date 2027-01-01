@@ -73,17 +73,24 @@ dotnet test tests/Clio.Presentation.Tests -c Release --no-build --filter SourceG
 
 ## 測試結果
 
-Ubuntu 24.04 x64，SDK 10.0.116。Release 建置 0 警告、0 錯誤。
+Release 建置 0 警告、0 錯誤，各專案失敗皆為 0。
 
-| 專案 | 通過 | 失敗 | 略過 |
-| --- | --- | --- | --- |
-| Application（新增） | 57 | 0 | 0 |
-| W3c | 60 | 0 | 0 |
-| Import | 79 | 0 | 0 |
-| Presentation（新增 2） | 83 | 0 | 0 |
-| Storage | 26 | 0 | 1，需要 Windows 檔案鎖定 |
+| 專案 | [Windows Server 2025 x64](https://github.com/givemefish/Clio/actions/runs/53172473198) | Ubuntu 24.04 x64，SDK 10.0.116 |
+| --- | --- | --- |
+| Application（新增） | 通過 57 | 通過 57 |
+| W3c | 未執行，本次沒有修改 | 通過 60 |
+| Import | 通過 79 | 通過 79 |
+| Presentation（新增 2） | 通過 83 | 通過 83 |
+| Storage | 通過 27 | 通過 26、略過 1（需要 Windows 檔案鎖定） |
+| Desktop | 通過 58 | 不適用 |
 
-未使用 GitHub Actions。
+Windows 受測提交為 `a99f9c0`，`src` 與 `tests` 和 R1 至 R3 的修正提交 `e82c311` 相同，只多了暫時的工作流程檔，執行後已移除。修改前的 Desktop 58 項在 [002E 的執行](https://github.com/givemefish/Clio/actions/runs/53165696308)同樣全部通過，受測的 `src` 與 `tests` 和本 PR 的基準 `621a388` 相同。因此沒有發現桌面回歸。驗收時在另一台 Windows 的桌面失敗，原因尚未確認。
+
+### GitHub Actions 執行紀錄
+
+| 日期（台北） | 目的 | 分支 | 結果 | 額度 |
+| --- | --- | --- | --- | --- |
+| 2027-01-02 01:21 | Windows 桌面與回歸測試 | `claude/project-thread-n4opt7` | [通過](https://github.com/givemefish/Clio/actions/runs/53172473198)，2 分 40 秒 | 公開儲存庫的標準執行器，免費。當日第 5 次 |
 
 ## 驗收修正
 
@@ -99,5 +106,4 @@ Ubuntu 24.04 x64，SDK 10.0.116。Release 建置 0 警告、0 錯誤。
 
 ## 未驗證
 
-- **`Clio.Desktop.Tests`**　需要 Windows，只確認可以編譯。本次沒有修改 Desktop，Presentation 只有共用函式換位置。
 - **真實 DuckDB 的統計結果與效能**　屬於 003B。本階段的對帳以逐列計算代替資料庫。
