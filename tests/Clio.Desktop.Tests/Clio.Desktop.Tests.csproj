@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Clio.Desktop/Clio.Desktop.csproj" />
+    <ProjectReference Include="../../src/Clio.Demo/Clio.Demo.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
 

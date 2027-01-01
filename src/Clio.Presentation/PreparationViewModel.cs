@@ -8,23 +8,35 @@ public sealed record SkippedItem(string Name, string Reason)
     public override string ToString() => $"{Name}：{Reason}";
 }
 
-/// <summary>將儲存的規則。移除後本次不會儲存。</summary>
+/// <summary>將儲存或已儲存的一條規則。</summary>
 public sealed class RuleItem
 {
+    private readonly string _name;
+
     internal RuleItem(FolderRule rule, Action remove)
     {
-        Rule = rule;
+        Rule = new([rule], []);
+        _name = rule.Folder;
+        Text = $"{rule.Folder}：{rule.Environment ?? DisplayText.UnknownEnvironment} / {rule.Host ?? DisplayText.UnknownHost} / {rule.Site ?? DisplayText.UnknownSite}";
         RemoveCommand = new(remove);
     }
 
-    internal FolderRule Rule { get; }
+    internal RuleItem(ServerIpRule rule, Action remove)
+    {
+        Rule = new([], [rule]);
+        _name = $"伺服器 IP {rule.Address}";
+        Text = $"{_name}：{rule.Host}";
+        RemoveCommand = new(remove);
+    }
 
-    public string Text =>
-        $"{Rule.Folder}：{Rule.Environment ?? DisplayText.UnknownEnvironment} / {Rule.Host ?? DisplayText.UnknownHost} / {Rule.Site ?? DisplayText.UnknownSite}";
+    /// <summary>只含這一條。</summary>
+    internal SourceRules Rule { get; }
+
+    public string Text { get; }
 
     public override string ToString() => Text;
 
-    public string RemoveText => $"移除規則 {Rule.Folder}";
+    public string RemoveText => $"移除規則 {_name}";
 
     public RelayCommand RemoveCommand { get; }
 }
@@ -61,8 +73,11 @@ public sealed class PreparedSourceViewModel : ObservableObject
     /// <summary>已知的衝突。關閉自動辨識不會重新判斷，因此沿用先前的結果。</summary>
     public bool HasConflict => _hasConflict;
 
+    /// <summary>預覽範圍內有多個站台名稱。</summary>
+    public bool HasSiteConflict => _source.Attribution.HasSiteConflict;
+
     public string Evidence => !_detectHosts && _host is null
-        ? DisplayText.WithConflict("未啟用", _hasConflict)
+        ? DisplayText.WithConflict("未啟用", _hasConflict, HasSiteConflict)
         : DisplayText.Evidence(Attribution);
 
     public override string ToString() => Path;
@@ -80,9 +95,15 @@ public sealed class PreparedSourceViewModel : ObservableObject
         SourceSelectionViewModel.Clean(Host),
         SourceSelectionViewModel.Clean(Site),
         _host is null ? _source.Attribution.Evidence : HostEvidence.Manual,
-        HasConflict);
+        HasConflict,
+        HasSiteConflict);
 
-    internal LogSource Confirmed => _source with { Attribution = Attribution };
+    internal LogSource Confirmed => _source with { Attribution = Attribution, IsSiteManual = _site is not null };
+
+    /// <summary>手動指定主機且預覽只有一個 <c>s-ip</c> 時，可建立 IP 對照。</summary>
+    internal bool IsHostEdited => _host is not null;
+
+    internal string? ServerIp => _source.ServerIp;
 
     /// <summary>重新計算後更新推估值，保留手動值。</summary>
     internal void Update(LogSource source, bool detectHosts)
@@ -109,10 +130,13 @@ public sealed class PreparationViewModel : ObservableObject
     private readonly ISourcePreparer _preparer;
     private readonly IReadOnlyList<string> _paths;
     private readonly Action _stateChanged;
+    private readonly ISourceRuleStore? _ruleStore;
     private readonly Dictionary<string, PreparedSourceViewModel> _known = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _removedRules = new(StringComparer.OrdinalIgnoreCase);
 
-    private int _version;
+    private CancellationTokenSource _updating = new();
+    private SourceRules _rulesInUse = SourceRules.Empty;
+    private string? _savedRulesProblem;
     private bool _recursive;
     private bool _detectHosts;
     private bool _saveRules;
@@ -122,8 +146,10 @@ public sealed class PreparationViewModel : ObservableObject
     private IReadOnlyList<SkippedItem> _skipped = [];
 
     internal PreparationViewModel(
-        ISourcePreparer preparer, SourceRequest request, SourcePreparation preparation, bool replacesResults, Action stateChanged)
+        ISourcePreparer preparer, SourceRequest request, SourcePreparation preparation, bool replacesResults, Action stateChanged,
+        ISourceRuleStore? ruleStore = null)
     {
+        _ruleStore = ruleStore;
         _preparer = preparer;
         _paths = request.Paths;
         _recursive = request.Recursive;
@@ -152,12 +178,18 @@ public sealed class PreparationViewModel : ObservableObject
     {
         get
         {
-            var conflicts = _rows.Where(r => r.HasConflict).ToList();
-            var open = conflicts.Count(r => r.Attribution.Host is null);
-            var resolved = conflicts.Count - open;
-            var text = (open > 0 ? $"{open} 個檔案的主機名稱互相衝突，目前未指定主機。可在主機欄輸入正確名稱。" : "")
-                + (resolved > 0 ? $"{resolved} 個檔案的主機名稱互相衝突，已採用手動指定的主機。" : "");
+            var text = Describe(_rows.Where(r => r.HasConflict), a => a.Host, "主機")
+                + Describe(_rows.Where(r => r.HasSiteConflict), a => a.Site, "站台");
             return text.Length == 0 ? null : text;
+
+            static string Describe(IEnumerable<PreparedSourceViewModel> rows, Func<SourceAttribution, string?> value, string kind)
+            {
+                var conflicts = rows.ToList();
+                var open = conflicts.Count(r => value(r.Attribution) is null);
+                var resolved = conflicts.Count - open;
+                return (open > 0 ? $"{open} 個檔案的{kind}名稱互相衝突，目前未指定{kind}。可在{kind}欄輸入正確名稱。" : "")
+                    + (resolved > 0 ? $"{resolved} 個檔案的{kind}名稱互相衝突，已採用手動指定的{kind}。" : "");
+            }
         }
     }
 
@@ -209,12 +241,38 @@ public sealed class PreparationViewModel : ObservableObject
 
     /// <summary>勾選儲存後才列出的規則。由手動修改過的資料夾產生。</summary>
     public IReadOnlyList<RuleItem> Rules => _saveRules
-        ? [.. CandidateRules().Select(rule => new RuleItem(rule, () =>
-        {
-            _removedRules.Add(rule.Folder);
-            RaiseRules();
-        }))]
+        ?
+        [
+            .. CandidateRules().Select(rule => new RuleItem(rule, () => Exclude(rule.Folder))),
+            .. CandidateServerIps().Select(rule => new RuleItem(rule, () => Exclude(rule.Address))),
+        ]
         : [];
+
+    /// <summary>先前儲存、這次已參與辨識的規則。移除立即生效，並重新辨識。</summary>
+    public IReadOnlyList<RuleItem> SavedRules =>
+    [
+        .. _rulesInUse.Folders.Select(rule => new RuleItem(rule, () => _ = RemoveSavedAsync(new([rule], [])))),
+        .. _rulesInUse.ServerIps.Select(rule => new RuleItem(rule, () => _ = RemoveSavedAsync(new([], [rule])))),
+    ];
+
+    public bool HasSavedRules => !_rulesInUse.IsEmpty;
+
+    public string SavedRulesTitle => $"已儲存的規則（{_rulesInUse.Folders.Count + _rulesInUse.ServerIps.Count}）";
+
+    /// <summary>無法讀取或移除已儲存規則時的說明。</summary>
+    public string? SavedRulesProblem
+    {
+        get => _savedRulesProblem;
+        private set
+        {
+            if (Set(ref _savedRulesProblem, value))
+            {
+                Raise(nameof(HasSavedRulesProblem));
+            }
+        }
+    }
+
+    public bool HasSavedRulesProblem => _savedRulesProblem is not null;
 
     public string RulesText => Rules.Count > 0
         ? $"匯入成功後儲存 {Rules.Count} 條本機規則"
@@ -226,32 +284,65 @@ public sealed class PreparationViewModel : ObservableObject
 
     internal bool CanStart => !_isUpdating && !_updateFailed && _rows.Count > 0;
 
-    internal ImportRequest CreateRequest() =>
-        new([.. _rows.Select(r => r.Confirmed)], [.. Rules.Select(r => r.Rule)]);
+    internal ImportRequest CreateRequest()
+    {
+        var toSave = Rules;
+        return new([.. _rows.Select(r => r.Confirmed)], [.. toSave.SelectMany(r => r.Rule.Folders)])
+        {
+            ServerIpRulesToSave = [.. toSave.SelectMany(r => r.Rule.ServerIps)],
+            Rules = _rulesInUse,
+        };
+    }
+
+    /// <summary>離開確認畫面時停止尚未完成的辨識。</summary>
+    internal void Cancel() => _updating.Cancel();
+
+    private void Exclude(string key)
+    {
+        _removedRules.Add(key);
+        RaiseRules();
+    }
+
+    private async Task RemoveSavedAsync(SourceRules rule)
+    {
+        try
+        {
+            await _ruleStore!.RemoveAsync(rule, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            SavedRulesProblem = "無法移除規則，請稍後再試。";
+            return;
+        }
+
+        await UpdateAsync();
+    }
 
     private async Task UpdateAsync()
     {
-        var version = ++_version;
+        // 權杖來源同時代表「目前這次辨識」，較早的結果一律捨棄。
+        _updating.Cancel();
+        var current = _updating = new();
         _isUpdating = true;
         UpdateFailed = false;
         _stateChanged();
         try
         {
-            var result = await _preparer.PrepareAsync(new(_paths, _recursive, _detectHosts), CancellationToken.None);
-            if (version == _version)
+            var result = await _preparer.PrepareAsync(new(_paths, _recursive, _detectHosts), current.Token);
+            if (current == _updating && !current.IsCancellationRequested)
             {
                 Show(result);
             }
         }
         catch (Exception)
         {
-            if (version == _version)
+            if (current == _updating && !current.IsCancellationRequested)
             {
                 UpdateFailed = true;
             }
         }
 
-        if (version == _version)
+        if (current == _updating)
         {
             _isUpdating = false;
             RetryCommand.Refresh();
@@ -277,6 +368,9 @@ public sealed class PreparationViewModel : ObservableObject
             rows.Add(row);
         }
 
+        _rulesInUse = preparation.Rules;
+        SavedRulesProblem = preparation.RulesUnavailable ? "無法讀取已儲存的規則，這次未套用。" : null;
+        Raise(nameof(SavedRules), nameof(HasSavedRules), nameof(SavedRulesTitle));
         Rows = rows;
         Skipped = [.. preparation.Skipped.Select(s => new SkippedItem(s.DisplayName, DisplayText.Skip(s.Reason)))];
         Raise(nameof(HasSkipped), nameof(SkippedTitle), nameof(CountText), nameof(IsEmpty), nameof(HasConflicts), nameof(ConflictText));
@@ -301,4 +395,14 @@ public sealed class PreparationViewModel : ObservableObject
             .ToList())
         .Where(rules => rules.Count == 1)
         .Select(rules => rules[0]);
+
+    /// <summary>手動指定的主機可對應到 IP。同一 IP 的檔案主機不一致時不列出。</summary>
+    private IEnumerable<ServerIpRule> CandidateServerIps() => _rows
+        .Where(r => r.ServerIp is not null)
+        .GroupBy(r => r.ServerIp!, StringComparer.OrdinalIgnoreCase)
+        .Where(g => g.Any(r => r.IsHostEdited) && !_removedRules.Contains(g.Key))
+        .Select(g => g.Select(r => r.Attribution.Host).Distinct(StringComparer.OrdinalIgnoreCase).ToList() is [{ } host]
+            ? new ServerIpRule(g.Key, host)
+            : null)
+        .OfType<ServerIpRule>();
 }

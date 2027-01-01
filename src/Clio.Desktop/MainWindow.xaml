@@ -11,6 +11,31 @@
         UseLayoutRounding="True">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
+        <!-- 限高並虛擬化的清單，避免項目很多時拖慢畫面。 -->
+        <Style x:Key="ScrollingItems" TargetType="ItemsControl">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+            <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ItemsControl">
+                        <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" CanContentScroll="True" Focusable="False"
+                                      FocusVisualStyle="{StaticResource FocusRing}">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                        <ControlTemplate.Triggers>
+                            <!-- 內容超出時可用 Tab 聚焦，以方向鍵捲動。 -->
+                            <Trigger SourceName="Scroll" Property="ComputedVerticalScrollBarVisibility" Value="Visible">
+                                <Setter TargetName="Scroll" Property="Focusable" Value="True" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <Window.InputBindings>
         <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenFilesCommand}" />
@@ -43,10 +68,6 @@
                           Width="24" Height="24" StrokeThickness="2.4" Margin="0,0,10,0" />
                     <TextBlock Text="Clio" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource ToolbarText}" VerticalAlignment="Center" />
                     <TextBlock Text="IIS 記錄分析" FontSize="13" Foreground="{DynamicResource ToolbarMuted}" VerticalAlignment="Center" Margin="16,0" />
-                    <!-- 接入真實服務後移除 -->
-                    <Border Background="{DynamicResource WarningFill}" CornerRadius="4" Padding="8,2" VerticalAlignment="Center">
-                        <TextBlock Text="示範資料" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource WarningText}" />
-                    </Border>
                 </WrapPanel>
             </DockPanel>
         </Border>
@@ -55,7 +76,7 @@
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource Border}"
                 BorderThickness="0,1,0,0" Padding="22,5">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Text="本機離線 · 合成資料，不讀取檔案內容" Style="{StaticResource MutedText}" FontSize="12" Margin="16,0,0,0" />
+                <TextBlock DockPanel.Dock="Right" Text="本機離線 · 不修改來源檔案" Style="{StaticResource MutedText}" FontSize="12" Margin="16,0,0,0" />
                 <TextBlock x:Name="SelectionSummary" Text="{Binding Explorer.Selection.SummaryText}" Style="{StaticResource MutedText}" FontSize="12"
                            TextTrimming="CharacterEllipsis" Visibility="{Binding IsResults, Converter={StaticResource Visible}}" />
             </DockPanel>
@@ -98,9 +119,17 @@
                         </Style>
                     </Path.Style>
                 </Path>
-                <TextBlock x:Name="NoticeText" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Assertive">
-                    <Run Text="{Binding Notice.Title, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="　" /><Run Text="{Binding Notice.Message, Mode=OneWay}" />
-                </TextBlock>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="NoticeText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive">
+                        <Run Text="{Binding Notice.Title, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="　" /><Run Text="{Binding Notice.Message, Mode=OneWay}" />
+                    </TextBlock>
+                    <ItemsControl x:Name="NoticeDetails" ItemsSource="{Binding Notice.Details}" MaxHeight="96" Margin="0,4,0,0" AutomationProperties.Name="需要確認的項目"
+                                  Style="{StaticResource ScrollingItems}" Visibility="{Binding Notice.HasDetails, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="13" Margin="0,2" /></DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
             </DockPanel>
         </Border>
 
@@ -158,7 +187,8 @@
                                 </WrapPanel>
 
                                 <!-- 將儲存的規則 -->
-                                <Border Grid.Row="1" Background="{DynamicResource SurfaceAlt}" Padding="16,8" KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local"
+                                <StackPanel Grid.Row="1" KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local">
+                                <Border Background="{DynamicResource SurfaceAlt}" Padding="16,8" KeyboardNavigation.TabNavigation="Local"
                                         Visibility="{Binding Preparation.SaveRules, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
                                     <StackPanel>
                                         <TextBlock Text="{Binding Preparation.RulesText}" TextWrapping="Wrap" Style="{StaticResource MutedText}" />
@@ -177,6 +207,26 @@
                                         </ScrollViewer>
                                     </StackPanel>
                                 </Border>
+
+                                <!-- 已儲存的規則 -->
+                                <Expander x:Name="SavedRulesExpander" Header="{Binding Preparation.SavedRulesTitle}" Margin="16,4" Foreground="{DynamicResource Text}"
+                                          Visibility="{Binding Preparation.HasSavedRules, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+                                    <ItemsControl x:Name="SavedRuleItems" ItemsSource="{Binding Preparation.SavedRules}" MaxHeight="96" Style="{StaticResource ScrollingItems}"
+                                                  AutomationProperties.Name="已儲存的規則">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <DockPanel Margin="0,3">
+                                                    <Button DockPanel.Dock="Right" Content="移除" Command="{Binding RemoveCommand}" Click="OnRemoveSavedRule" Padding="9,3" Margin="10,0,4,0"
+                                                            AutomationProperties.Name="{Binding RemoveText}" />
+                                                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Expander>
+                                <TextBlock x:Name="SavedRulesProblem" Text="{Binding Preparation.SavedRulesProblem}" TextWrapping="Wrap" Margin="16,8"
+                                           Visibility="{Binding Preparation.HasSavedRulesProblem, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+                                </StackPanel>
 
                                 <!-- 表格。過窄時整張水平捲動，欄寬與表頭一致。 -->
                                 <ScrollViewer Grid.Row="2" x:Name="TableScroll" TabIndex="4" KeyboardNavigation.TabNavigation="Local" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
@@ -241,17 +291,15 @@
                                         Visibility="{Binding Preparation.HasSkipped, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
                                     <StackPanel>
                                         <TextBlock Text="{Binding Preparation.SkippedTitle}" Style="{StaticResource SectionTitle}" Margin="0,4" />
-                                        <ScrollViewer MaxHeight="72" VerticalScrollBarVisibility="Auto" Focusable="False">
-                                            <ItemsControl ItemsSource="{Binding Preparation.Skipped}" Focusable="False">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <TextBlock TextWrapping="Wrap" FontSize="13" Margin="0,2">
-                                                            <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="：" /><Run Text="{Binding Reason, Mode=OneWay}" />
-                                                        </TextBlock>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </ScrollViewer>
+                                        <ItemsControl ItemsSource="{Binding Preparation.Skipped}" MaxHeight="72" Style="{StaticResource ScrollingItems}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock TextWrapping="Wrap" FontSize="13" Margin="0,2">
+                                                        <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="：" /><Run Text="{Binding Reason, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                     </StackPanel>
                                 </Border>
                             </Grid>
@@ -271,10 +319,10 @@
                         <TextBlock Text="{Binding BusyTitle}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
                     </ContentControl>
                     <ProgressBar Height="10" Margin="0,18,0,12" Minimum="0" Maximum="{Binding Progress.TotalFiles, Mode=OneWay}"
-                                 Value="{Binding Progress.CompletedFiles, Mode=OneWay}" Foreground="{DynamicResource Accent}"
+                                 Value="{Binding Progress.CompletedFiles, Mode=OneWay}" IsIndeterminate="{Binding IsPreparing, Mode=OneWay}" Foreground="{DynamicResource Accent}"
                                  AutomationProperties.Name="已完成的檔案" />
                     <TextBlock Text="{Binding ProgressText}" Style="{StaticResource MutedText}" TextWrapping="Wrap" TextAlignment="Center" />
-                    <Button x:Name="CancelImportButton" Content="取消匯入" Command="{Binding CancelImportCommand}" HorizontalAlignment="Center" Margin="0,20,0,0" />
+                    <Button x:Name="CancelImportButton" Content="{Binding CancelText}" Command="{Binding CancelImportCommand}" HorizontalAlignment="Center" Margin="0,20,0,0" />
                 </StackPanel>
             </Border>
 

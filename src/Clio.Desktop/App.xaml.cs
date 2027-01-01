@@ -1,12 +1,17 @@
+using System.IO;
 using System.Windows;
-using Clio.Demo;
-using Clio.Desktop.Demo;
+using Clio.Import;
 using Clio.Presentation;
+using Clio.Storage;
 
 namespace Clio.Desktop;
 
 public partial class App : System.Windows.Application
 {
+    private static readonly TimeSpan CleanupLimit = TimeSpan.FromSeconds(5);
+
+    private DuckDbSessionStore? _store;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -19,9 +24,24 @@ public partial class App : System.Windows.Application
             }
         };
 
-        // 唯一的組裝處。002C 在這裡換成真實的選檔、匯入與查詢服務。
-        var demo = new DemoBackend();
-        new MainWindow(new ShellViewModel(new DemoSourcePicker(), demo, demo, demo)).Show();
+        // 唯一的組裝處。暫存與規則都在目前使用者的本機範圍，首次使用時才建立。
+        var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Clio");
+        var rules = new JsonSourceRuleStore(Path.Combine(data, "rules.json"));
+        _store = new DuckDbSessionStore(Path.Combine(data, "Sessions"));
+        new MainWindow(new ShellViewModel(
+            new FileSourcePicker(), new SourcePreparer(rules), new ImportService(_store, rules), _store,
+            sessions: _store, rules: rules)).Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        // 主視窗關閉時已清理。登出或關機會略過該流程，在此限時補做。
+        if (_store is { } store)
+        {
+            Task.Run(() => store.DisposeAsync().AsTask()).Wait(CleanupLimit);
+        }
+
+        base.OnExit(e);
     }
 
     private void ApplyColors()
