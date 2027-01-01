@@ -202,7 +202,7 @@ public sealed class RealImportTests : IDisposable
         Assert.Null(ui.Shell.Notice);
         ui.Find<ListView>("RequestList").SelectedIndex = 0;
         ui.Shell.Explorer!.OpenDetailCommand.Execute();
-        await Until(() => ui.Shell.Explorer.Detail is { IsLoading: false });
+        await Until(() => ui.Shell.Explorer.Detail?.Content is not null);
         Assert.Contains(new("站台", "SHOP"), ui.Shell.Explorer.Requests[0].Location);
         Assert.Contains(new("辨識依據", label), ui.Shell.Explorer.Requests[0].Location);
         ui.Capture($"site-rule-detail-{width}x{height}");
