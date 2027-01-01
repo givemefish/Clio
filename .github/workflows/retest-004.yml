@@ -1,0 +1,33 @@
+name: Clio PR 4 acceptance recheck
+on:
+  push:
+    branches: [acceptance/004-retest-9d62ded]
+    paths: ['.github/workflows/retest-004.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Use installed .NET 10
+        shell: pwsh
+        run: |
+          $sdk = dotnet --list-sdks | Where-Object { $_ -match '^10\.0\.\d+ ' } | Select-Object -Last 1
+          if (!$sdk) { throw 'No .NET 10 SDK' }
+          @{ sdk = @{version = $sdk.Split(' ')[0]} } | ConvertTo-Json | Set-Content global.json
+          dotnet --version
+      - name: Size the hosted test desktop
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Build with the nine unchanged synthetic probes
+        shell: pwsh
+        run: |
+          Copy-Item -LiteralPath docs/reviews/002a-pr-4-probe.cs.txt -Destination tests/Clio.Desktop.Tests/Independent.cs
+          dotnet build Clio.slnx -c Release
+      - name: Run the solution and probes
+        shell: pwsh
+        run: dotnet test Clio.slnx -c Release --no-build --nologo
