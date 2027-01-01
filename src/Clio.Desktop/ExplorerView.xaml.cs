@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Clio.Presentation;
 
@@ -139,6 +140,11 @@ public partial class ExplorerView : UserControl
         {
             UpdatePanels();
         }
+        else if (e.PropertyName is nameof(ExplorerViewModel.Requests) or nameof(ExplorerViewModel.Issues))
+        {
+            // 虛擬化清單換成新的一頁時會沿用舊的捲動位置。
+            FindScroll(e.PropertyName == nameof(ExplorerViewModel.Issues) ? IssueList : RequestList)?.ScrollToTop();
+        }
     }
 
     private void UpdateWidth(double windowWidth)
@@ -272,6 +278,17 @@ public partial class ExplorerView : UserControl
         {
             row.Focus();
         }
+    }
+
+    /// <summary>尚未顯示過的頁籤還沒有捲動區。</summary>
+    private static ScrollViewer? FindScroll(DependencyObject node)
+    {
+        while (node is not ScrollViewer && VisualTreeHelper.GetChildrenCount(node) > 0)
+        {
+            node = VisualTreeHelper.GetChild(node, 0);
+        }
+
+        return node as ScrollViewer;
     }
 
     private void OnListKeyDown(object sender, KeyEventArgs e)

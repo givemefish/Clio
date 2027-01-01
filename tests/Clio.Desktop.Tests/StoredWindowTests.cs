@@ -70,7 +70,9 @@ public partial class MainWindowTests
         var explorer = ui.Shell.Explorer!;
         var list = ui.Find<ListView>("RequestList");
         list.SelectedIndex = 40;
-        list.ScrollIntoView(list.Items[50]);
+        list.ScrollIntoView(list.Items[49]);
+        await TestWindow.Idle();
+        list.ScrollIntoView(list.Items[40]);
         await TestWindow.Idle();
         var (row, offset, queries) = (explorer.SelectedRequest!, FindScroll(list)!.VerticalOffset, samples.RequestQueries.Count);
         Assert.True(offset > 0);
