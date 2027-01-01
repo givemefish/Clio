@@ -120,7 +120,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <views:FilteredTabControl x:Name="Tabs" AutomationProperties.Name="匯入結果" SelectedIndex="{Binding TabIndex}" TabIndex="1" Background="Transparent" BorderThickness="0">
+                        <views:FilteredTabControl x:Name="Tabs" Style="{StaticResource {x:Type TabControl}}" AutomationProperties.Name="匯入結果" SelectedIndex="{Binding TabIndex}" TabIndex="1" Background="Transparent" BorderThickness="0">
                             <!-- 篩選標籤，兩個頁籤共用 -->
                             <views:FilteredTabControl.Tag>
                                 <UserControl x:Name="FilterBar" AutomationProperties.Name="篩選">
