@@ -1,6 +1,6 @@
 # 002D 交付說明 · 請求與解析問題清單
 
-**狀態**　功能完成，等 [PR #7](https://github.com/givemefish/Clio/pull/7)（002C）合併後做最後整合，再送 Codex 驗收。對應[任務書](../../tasks/002d-explorer.md)、[操作設計](../../design/002-ux.md)與[架構契約](../../design/002-architecture.md)。以 `main` 的 `eca9be9` 為基礎，沒有修改 `Clio.Application` 與 `Clio.Storage`。
+**狀態**　待 Codex 驗收。對應[任務書](../../tasks/002d-explorer.md)、[操作設計](../../design/002-ux.md)與[架構契約](../../design/002-architecture.md)。已整合含 002C 的 `main`（`812684f`），沒有修改 `Clio.Application`、`Clio.Import` 與 `Clio.Storage`。
 
 ![1360 × 820，資料 M 的 18 筆請求依時間合併](08-all-sources-1360x820.png)
 
@@ -13,6 +13,7 @@
 | 時區切換 | 工具列新增「顯示時間」選單，可選本機或 UTC，預設本機。只重寫目前一頁與開啟中明細的時間文字，不重新查詢，因此保留選取、頁碼與捲動位置。重新匯入後沿用所選時區 |
 | 換頁後的位置 | 曾捲動的清單翻頁後會停在新頁的末端。現在固定從第一列開始 |
 | 重試後的焦點 | 按「重試」後按鈕會消失，改由清單接住焦點，可直接以上下鍵操作 |
+| 接上 002C | `ExplorerTests` 以實際檔案匯入 401 筆、A 與 B、資料 M，再操作清單 |
 | 測試資料 | `StoredSamples` 將 002B 的合成資料寫入暫存 DuckDB，供 Presentation 與 Desktop 測試共用 |
 
 ## 驗收對照
@@ -37,28 +38,34 @@ dotnet test Clio.slnx -c Release --no-build
 dotnet run --project src/Clio.Desktop -c Release
 ```
 
-鍵盤走查，PR #7 合併前使用示範資料：
+鍵盤走查：
 
-1. 按 Ctrl+O 選 401 筆的翻頁情境並匯入。捲到清單中段，按 Tab 移到「下一頁」，按 Enter。範圍變為 201–400，清單從第一列開始。
-2. 再按 Enter 到第 3 頁，只剩 `/item/401`，焦點移到「上一頁」。
-3. 按 Ctrl+O 選「多主機」並匯入，選取一列後按 Enter 開啟明細。
+1. 產生 401 筆的合成檔案，按 Ctrl+O 選取後匯入。
+
+   ```powershell
+   $rows = 1..401 | % { "200 /item/$_" }
+   [IO.File]::WriteAllText("$env:TEMP\Paging.log", "#Fields: sc-status cs-uri-stem`n" + ($rows -join "`n"))
+   ```
+
+2. 捲到清單中段，按 Tab 移到「下一頁」，按 Enter。範圍變為 201–400，清單從第一列開始。再按 Enter 到第 3 頁，只剩 `/item/401`，焦點移到「上一頁」。
+3. 將 [001 固定樣本](../../tasks/001-w3c-parser.md)存成 A.log、B.log 並匯入，得到 4／3。選取第一列後按 Enter 開啟明細。
 4. 按 Shift+Tab 回到「顯示時間」，按下鍵切換為 UTC。清單與明細的時間同時改變，選取與頁碼不變。
 
 ## 測試結果
 
 Release 建置 0 警告、0 錯誤。
 
-| 環境 | 專案 | 通過 | 失敗 | 略過 |
-| --- | --- | ---: | ---: | ---: |
-| [Windows Server 2025 x64](https://github.com/givemefish/Clio/actions/runs/53153055838)，`405f6aa` | Presentation | 81 | 0 | 0 |
-| 同上 | Desktop，含未修改的 [002A 獨立補測](../../reviews/002a-pr-4-probe.cs.txt) | 51 | 0 | 0 |
-| Ubuntu 24.04 x64，SDK 10.0.116 | Presentation | 81 | 0 | 0 |
-| 同上 | Storage（略過項需要 Windows 檔案鎖定） | 26 | 0 | 1 |
-| 同上 | W3c | 60 | 0 | 0 |
+整合後的結果，受測提交為 `69ac39e`。之後只更新文件與截圖，並移除暫時的驗證流程。
 
-`405f6aa` 之後只調整 Desktop 測試建立視窗的方式，以減少與 PR #7 的衝突。這項調整已編譯，尚未在 Windows 重跑，會在整合時一併驗證。
+| 專案 | [Windows Server 2025 x64](https://github.com/givemefish/Clio/actions/runs/53157849089) | Ubuntu 24.04 x64，SDK 10.0.116 |
+| --- | --- | --- |
+| Import，含 3 項整合測試 | 通過 54 | 通過 54 |
+| Presentation | 通過 81 | 通過 81 |
+| Storage | 通過 27 | 通過 26、略過 1（需要 Windows 檔案鎖定） |
+| Desktop，含未修改的 [002A 獨立補測](../../reviews/002a-pr-4-probe.cs.txt) | 通過 54 | 不適用 |
+| W3c | 這次沒有執行 | 通過 60 |
 
-**與 002C 的試合併**　在 Linux 將本分支與 PR #7 的 `5a4e3cd` 合併，只有 `ShellViewModel.cs` 需要手動解衝突。以實際檔案匯入 401 筆、A 與 B、資料 M 的三項整合測試通過，Import 53、Presentation 81、Storage 26（略過 1）、W3c 60 項全部通過。這次合併沒有推送。
+失敗皆為 0，Windows 沒有略過項目。
 
 ### GitHub Actions 執行紀錄
 
@@ -71,8 +78,9 @@ Release 建置 0 警告、0 錯誤。
 | [53152293080](https://github.com/givemefish/Clio/actions/runs/53152293080) | 只執行 5 個診斷案例，記錄捲動過程。案例刻意以失敗輸出紀錄 | 57 秒 |
 | [53152550012](https://github.com/givemefish/Clio/actions/runs/53152550012) | 第二種修正無效。Desktop 通過 49、失敗 2 | 116 秒 |
 | [53153055838](https://github.com/givemefish/Clio/actions/runs/53153055838) | 改為重設虛擬化面板的捲動狀態，全部通過 | 107 秒 |
+| [53157849089](https://github.com/givemefish/Clio/actions/runs/53157849089) | 整合 002C 後重驗，全部通過 | 110 秒 |
 
-第三、五次執行時，002C 的分支也有工作在執行。當日兩個分支合計 27 次。
+第三、五次執行時，002C 的分支也有工作在執行。整合後的執行為當日第 29 次。
 
 ## 採用的解讀
 
@@ -86,5 +94,4 @@ Release 建置 0 警告、0 錯誤。
 
 ## 未驗證項目
 
-- **與 002C 整合後的 Windows 畫面**　等 PR #7 合併後執行。
 - **實際的 125% 顯示縮放、螢幕助讀程式的語音與高對比佈景主題**　新的時區選單沿用系統色資源與可讀名稱，未在實機確認。
