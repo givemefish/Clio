@@ -1,0 +1,28 @@
+name: verify-002e
+on:
+  push:
+    branches: [claude/project-thread-wxameq]
+    paths: [.github/workflows/verify-002e.yml]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        continue-on-error: true
+      - run: |
+          Copy-Item docs/reviews/002a-pr-4-probe.cs.txt tests/Clio.Desktop.Tests/Probe.cs
+          Copy-Item .github/probe.cs.txt tests/Clio.Desktop.Tests/ClipProbe.cs
+          dotnet build Clio.slnx -c Release --nologo
+      - run: dotnet test tests/Clio.Desktop.Tests -c Release --no-build --nologo
+      - if: always()
+        run: ./.github/clip.ps1
