@@ -28,4 +28,6 @@ jobs:
           Set-NetFirewallProfile -All -Enabled True
           New-NetFirewallRule -DisplayName clio-offline -Direction Outbound -Program (Get-Command dotnet).Source -Action Block | Out-Null
           New-NetFirewallRule -DisplayName clio-offline-host -Direction Outbound -Program "$pwd\tests\Clio.Storage.Tests\bin\Release\net10.0\testhost.exe" -Action Block | Out-Null
+          dotnet package search DuckDB.NET.Data.Full --exact-match --source https://api.nuget.org/v3/index.json 2>&1 | Select-Object -Last 3
+          if (!$LASTEXITCODE) { throw 'Outbound network is still open' }
           dotnet test tests/Clio.Storage.Tests -c Release --no-build --logger "console;verbosity=normal"

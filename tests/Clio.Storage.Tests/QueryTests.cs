@@ -241,8 +241,10 @@ public sealed class QueryTests : StoreFixture
         if (OperatingSystem.IsWindows())
         {
             using var process = System.Diagnostics.Process.GetCurrentProcess();
-            var module = Assert.Single(process.Modules.Cast<System.Diagnostics.ProcessModule>(), m => m.ModuleName == "duckdb.dll");
-            Assert.StartsWith(AppContext.BaseDirectory, module.FileName, StringComparison.OrdinalIgnoreCase);
+            var modules = process.Modules.Cast<System.Diagnostics.ProcessModule>()
+                .Select(m => m.FileName).Where(f => f.Contains("duckdb", StringComparison.OrdinalIgnoreCase)
+                    && !f.Contains("DuckDB.NET", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal([Path.Combine(AppContext.BaseDirectory, "runtimes", "win-x64", "native", "duckdb.dll")], modules, StringComparer.OrdinalIgnoreCase);
             Assert.Equal(System.Runtime.InteropServices.Architecture.X64, System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture);
         }
     }
