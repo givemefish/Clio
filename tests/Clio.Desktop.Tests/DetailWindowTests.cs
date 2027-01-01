@@ -132,7 +132,6 @@ public sealed partial class RealImportTests
     [Fact]
     public Task E3_sensitive_values_are_absent_from_screen_tooltips_and_clipboard() => UiThread.Run(async () =>
     {
-        var original = Clipboard.GetText();
         var ui = Open();
         await Pick(ui, Write("secret.log", SampleLogs.Sensitive));
         Check();
@@ -162,24 +161,17 @@ public sealed partial class RealImportTests
         }
 
         await Close(ui);
-        if (original.Length > 0)
-        {
-            Clipboard.SetText(original);
-        }
-        else
-        {
-            Clipboard.Clear();
-        }
 
         void Check() => Assert.All(ScreenText(ui.Window), t => Assert.DoesNotContain(SampleLogs.Secret, t));
 
-        // 沒有預設複製內容，剪貼簿維持原樣。
+        // 沒有預設複製內容。只觀察剪貼簿的異動與擁有者，不讀寫內容，因此不影響使用者原有的資料。
         async Task Copy()
         {
-            Clipboard.SetText("clio-clipboard");
+            Assert.False(ApplicationCommands.Copy.CanExecute(null, Keyboard.FocusedElement));
+            var before = GetClipboardSequenceNumber();
             await ui.Press(Key.LeftCtrl, Key.A);
             await ui.Press(Key.LeftCtrl, Key.C);
-            Assert.Equal("clio-clipboard", Clipboard.GetText());
+            AssertNotCopied(before);
         }
     });
 
@@ -415,6 +407,25 @@ public sealed partial class RealImportTests
         await Close(ui);
     });
 
+    /// <summary>其他程式可能同時使用剪貼簿，只有由測試程序寫入才算失敗。</summary>
+    private static void AssertNotCopied(uint before)
+    {
+        if (GetClipboardSequenceNumber() != before)
+        {
+            _ = GetWindowThreadProcessId(GetClipboardOwner(), out var owner);
+            Assert.NotEqual((uint)Environment.ProcessId, owner);
+        }
+    }
+
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
+
+    [DllImport("user32.dll")]
+    private static extern nint GetClipboardOwner();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, out uint process);
 }
