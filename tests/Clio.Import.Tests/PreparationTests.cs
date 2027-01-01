@@ -151,6 +151,24 @@ public sealed class PreparationTests : ImportFixture
     }
 
     [Fact]
+    public async Task R1_direct_site_folder_wins_over_the_folder_rule()
+    {
+        var direct = Write("W3SVC9/a.log", Log("s-sitename cs-uri-stem", "- /a"));
+        var other = Write("other/a.log", Log("s-sitename cs-uri-stem", "- /a"));
+        var named = Write("W3SVC8/a.log", Log("s-sitename cs-uri-stem", "W3SVC3 /a"));
+        string[] paths = [direct, other, named];
+        await Rules.SaveAsync(new([.. paths.Select(p => new FolderRule(Path.GetDirectoryName(p)!, null, null, "OTHER-SITE"))], []), default);
+
+        var preparation = await PrepareAsync(paths);
+        var imported = await ImportAsync(Request(preparation));
+
+        string[] expected = ["W3SVC9", "OTHER-SITE", "W3SVC3"];
+        Assert.Equal(expected, preparation.Sources.Select(s => s.Attribution.Site));
+        Assert.Equal(expected, imported.Session.Sources.Select(s => s.Attribution.Site));
+        Assert.Empty(imported.ChangedSources);
+    }
+
+    [Fact]
     public async Task Host_conflict_is_not_hidden_by_weaker_evidence()
     {
         var path = Write("a.log", Log("s-computername cs-uri-stem", "WEB01 /a", "WEB02 /b"));

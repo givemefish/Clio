@@ -324,11 +324,14 @@ public sealed class ImportServiceTests : ImportFixture
         var paths = WriteSamples();
         var request = Request(await PrepareAsync(paths));
         var file = new FileInfo(paths[1]);
-        var original = file.GetAccessControl();
-        var denied = file.GetAccessControl();
-        denied.AddAccessRule(new(System.Security.Principal.WindowsIdentity.GetCurrent().User!,
-            System.Security.AccessControl.FileSystemRights.ReadData, System.Security.AccessControl.AccessControlType.Deny));
-        file.SetAccessControl(denied);
+        var deny = new System.Security.AccessControl.FileSystemAccessRule(
+            System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            System.Security.AccessControl.FileSystemRights.ReadData, System.Security.AccessControl.AccessControlType.Deny);
+
+        // 只讀寫存取清單，一般權限即可執行。
+        var access = file.GetAccessControl(System.Security.AccessControl.AccessControlSections.Access);
+        access.AddAccessRule(deny);
+        file.SetAccessControl(access);
         try
         {
             Assert.Equal(new ImportOutcome.Failed(ImportFailureReason.AccessDenied, "B.log"),
@@ -337,9 +340,11 @@ public sealed class ImportServiceTests : ImportFixture
         }
         finally
         {
-            var restored = new System.Security.AccessControl.FileSecurity();
-            restored.SetSecurityDescriptorBinaryForm(original.GetSecurityDescriptorBinaryForm());
-            file.SetAccessControl(restored);
+            access = file.GetAccessControl(System.Security.AccessControl.AccessControlSections.Access);
+            access.RemoveAccessRuleSpecific(deny);
+            file.SetAccessControl(access);
         }
+
+        Assert.Equal((4, 3), Counts(await ImportAsync(paths)));
     }
 }

@@ -10,7 +10,8 @@ internal static class AttributionResolver
     {
         var rule = rules.Folders.LastOrDefault(r => r.Folder.Equals(source.Folder, StringComparison.OrdinalIgnoreCase));
         var (host, evidence, conflict) = source.DetectHost ? ResolveHost(source.FullPath, seen, rule?.Host) : (null, HostEvidence.None, false);
-        var site = seen.Site.HasConflict ? null : seen.Site.First ?? rule?.Site ?? SiteFolder(source.Folder);
+        // 站台：s-sitename → 直屬 W3SVC 資料夾 → 未指定。規則只填補原本未指定的站台。
+        var site = seen.Site.HasConflict ? null : seen.Site.First ?? SiteFolder(source.Folder) ?? rule?.Site;
         return new(rule?.Environment, host, site, evidence, conflict, seen.Site.HasConflict);
     }
 
