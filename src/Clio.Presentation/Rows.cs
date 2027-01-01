@@ -11,11 +11,25 @@ public enum StatusTone
     ServerError,
 }
 
-public abstract class RowViewModel(EntryKey key, string source)
+public abstract class RowViewModel(EntryKey key, SourceInfo source)
 {
     public EntryKey Key { get; } = key;
 
-    public string Source { get; } = source;
+    /// <summary>來源檔名，重名時附序號。</summary>
+    public string Source { get; } = source.File;
+
+    public string Host { get; } = source.Host;
+
+    /// <summary>明細的來源位置，請求與問題共用。</summary>
+    public IReadOnlyList<FieldLine> Location { get; } =
+    [
+        new("環境", source.Environment),
+        new("主機", source.Host),
+        new("辨識依據", source.Evidence),
+        new("站台", source.Site),
+        new("來源檔案", source.File),
+        new("原始行號", $"第 {key.LineNumber} 行"),
+    ];
 
     public string Line { get; } = DisplayText.Plain(key.LineNumber);
 
@@ -26,7 +40,7 @@ public abstract class RowViewModel(EntryKey key, string source)
     public override string ToString() => AccessibleName;
 }
 
-public sealed class RequestRowViewModel(RequestSummary summary, string source, TimeZoneInfo zone) : RowViewModel(summary.Key, source)
+public sealed class RequestRowViewModel(RequestSummary summary, SourceInfo source, TimeZoneInfo zone) : RowViewModel(summary.Key, source)
 {
     public string Time { get; } = DisplayText.Time(summary.TimeUtc, zone);
 
@@ -41,7 +55,7 @@ public sealed class RequestRowViewModel(RequestSummary summary, string source, T
     public string Duration { get; } = DisplayText.Grouped(summary.TimeTakenMilliseconds);
 
     public override string AccessibleName =>
-        $"HTTP {Status}，路徑 {Path}，方法 {Method}，時間 {Time}，耗時毫秒 {Duration}，{Source} 第 {Line} 行";
+        $"HTTP {Status}，路徑 {Path}，方法 {Method}，時間 {Time}，耗時毫秒 {Duration}，{Host}，{Source} 第 {Line} 行";
 
     private static StatusTone ToneOf(int? status) => status switch
     {
@@ -53,7 +67,7 @@ public sealed class RequestRowViewModel(RequestSummary summary, string source, T
     };
 }
 
-public sealed class IssueRowViewModel(IssueSummary summary, string source) : RowViewModel(summary.Key, source)
+public sealed class IssueRowViewModel(IssueSummary summary, SourceInfo source) : RowViewModel(summary.Key, source)
 {
     public string Problem { get; } = DisplayText.Issue(summary.Kind).Title;
 
@@ -61,5 +75,5 @@ public sealed class IssueRowViewModel(IssueSummary summary, string source) : Row
 
     public string Field { get; } = summary.FieldName ?? "未指定";
 
-    public override string AccessibleName => $"{Problem}，相關欄位 {Field}，{Source} 第 {Line} 行";
+    public override string AccessibleName => $"{Problem}，相關欄位 {Field}，{Host}，{Source} 第 {Line} 行";
 }

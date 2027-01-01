@@ -31,15 +31,15 @@ internal sealed class ManualImporter : IImportService
 
     public int Cancellations { get; private set; }
 
-    public IReadOnlyList<LogSource> Sources { get; private set; } = [];
+    public ImportRequest Request { get; private set; } = new([], []);
 
     public IProgress<ImportProgress>? Progress { get; private set; }
 
     public Task<ImportOutcome> ImportAsync(
-        IReadOnlyList<LogSource> sources, IProgress<ImportProgress> progress, CancellationToken cancellationToken)
+        ImportRequest request, IProgress<ImportProgress> progress, CancellationToken cancellationToken)
     {
         Calls++;
-        Sources = sources;
+        Request = request;
         Progress = progress;
         _pending = new();
         cancellationToken.Register(() => Cancellations++);
@@ -89,6 +89,28 @@ internal static class Create
     public static readonly TimeZoneInfo Taipei = TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8");
 
     public static DemoBackend InstantDemo() => new((_, _) => Task.CompletedTask);
+
+    public static SourceSummary Source(
+        int id, string name, long requests, long issues, string? environment = null, string? host = null, string? site = null) =>
+        new(id, name, new(environment, host, site, HostEvidence.None), requests, issues);
+
+    /// <summary>依顯示名稱尋找節點，路徑由根節點的下一層開始。</summary>
+    public static SourceNode Node(this ExplorerViewModel explorer, params string[] path) =>
+        path.Aggregate(explorer.Selection.Root, (node, name) => node.Children.Single(c => c.Name == name));
+
+    /// <summary>只選取一個檔案。</summary>
+    public static void SelectOnly(this ExplorerViewModel explorer, params SourceNode[] nodes)
+    {
+        explorer.Selection.ClearFilterCommand.Execute();
+        explorer.Selection.Root.ToggleCommand.Execute();
+        foreach (var node in nodes)
+        {
+            node.ToggleCommand.Execute();
+        }
+    }
+
+    public static SourceNode File(this ExplorerViewModel explorer, string name) =>
+        explorer.Node("未指定環境", "未指定主機", "未指定站台", name);
 
     public static RequestSummary Request(SessionId session, int source, long line, string path = "/") =>
         new(new(session, source, line), null, "GET", path, 200, 0);

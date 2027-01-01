@@ -54,7 +54,11 @@
         <!-- 頁尾 -->
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource Border}"
                 BorderThickness="0,1,0,0" Padding="22,5">
-            <TextBlock Text="本機離線 · 目前使用合成資料，不讀取檔案內容" Style="{StaticResource MutedText}" FontSize="12" />
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Text="本機離線 · 合成資料，不讀取檔案內容" Style="{StaticResource MutedText}" FontSize="12" Margin="16,0,0,0" />
+                <TextBlock x:Name="SelectionSummary" Text="{Binding Explorer.Selection.SummaryText}" Style="{StaticResource MutedText}" FontSize="12"
+                           TextTrimming="CharacterEllipsis" Visibility="{Binding IsResults, Converter={StaticResource Visible}}" />
+            </DockPanel>
         </Border>
 
         <!-- 通知 -->
@@ -109,7 +113,7 @@
                         <Path Style="{StaticResource Icon}" Data="{StaticResource UploadIcon}" Stroke="{DynamicResource Accent}" Width="38" Height="38" />
                         <TextBlock Text="開啟 IIS 記錄" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,14,0,6" />
                         <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" TextAlignment="Center"
-                                   Text="將 .log 檔案或資料夾拖放到這裡。可一次選擇多個檔案，資料夾只讀取第一層的 .log。" />
+                                   Text="將 .log 檔案或資料夾拖放到這裡。可一次選擇多個檔案，選擇資料夾時預設包含子資料夾，匯入前可以關閉。" />
                         <WrapPanel HorizontalAlignment="Center" Margin="0,20,0,0">
                             <Button x:Name="EmptyOpenButton" Content="開啟檔案" Command="{Binding OpenFilesCommand}" Style="{StaticResource PrimaryButton}" Margin="6" />
                             <Button Content="開啟資料夾" Command="{Binding OpenFolderCommand}" Margin="6" />
@@ -118,43 +122,143 @@
                 </Grid>
             </ScrollViewer>
 
-            <!-- 準備匯入 -->
-            <Border Visibility="{Binding IsPrepared, Converter={StaticResource Visible}}" MaxWidth="620" Margin="24" Padding="30,26"
-                    VerticalAlignment="Center" CornerRadius="10" Background="{DynamicResource Surface}"
-                    BorderBrush="{DynamicResource Border}" BorderThickness="1">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding Preparation.Title}" FontSize="20" FontWeight="SemiBold" />
-                    <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,18,0,0">
-                        <Button Content="返回" Command="{Binding BackCommand}" Margin="0,0,10,0" MinWidth="84" />
-                        <Button x:Name="StartImportButton" Content="開始匯入" Command="{Binding StartImportCommand}" Style="{StaticResource PrimaryButton}" MinWidth="100" />
-                    </WrapPanel>
-                    <TextBlock DockPanel.Dock="Bottom" Text="匯入成功後會取代目前的結果。取消或失敗時保留目前的結果。" TextWrapping="Wrap" Margin="0,14,0,0"
-                               Visibility="{Binding Preparation.ReplacesResults, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="320" Margin="0,12,0,0">
-                        <StackPanel>
-                            <ItemsControl ItemsSource="{Binding Preparation.Files}" Focusable="False">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,3" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <StackPanel Visibility="{Binding Preparation.HasSkipped, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
-                                <TextBlock Text="{Binding Preparation.SkippedTitle}" Style="{StaticResource SectionTitle}" />
-                                <ItemsControl ItemsSource="{Binding Preparation.Skipped}" Focusable="False">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock TextWrapping="Wrap" Margin="0,3">
-                                                <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="：" /><Run Text="{Binding Reason, Mode=OneWay}" />
-                                            </TextBlock>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </StackPanel>
-                    </ScrollViewer>
-                </DockPanel>
-            </Border>
+            <!-- 確認匯入來源 -->
+            <DockPanel Visibility="{Binding IsPrepared, Converter={StaticResource Visible}}" MaxWidth="1240" Margin="20,0,20,16">
+                <WrapPanel DockPanel.Dock="Top" Margin="2,14">
+                    <TextBlock Text="確認匯入來源" FontSize="21" FontWeight="SemiBold" Margin="0,0,14,0" />
+                    <TextBlock Text="名稱可直接修改，留空也能匯入。" Style="{StaticResource MutedText}" />
+                </WrapPanel>
+                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="6">
+                    <DockPanel>
+                        <!-- 頁尾先排，確保按鈕不被表格擠出。鍵盤順序仍在表格之後。 -->
+                        <Border DockPanel.Dock="Bottom" KeyboardNavigation.TabIndex="5" KeyboardNavigation.TabNavigation="Local" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="16,10">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                                    <Button x:Name="BackButton" Content="返回" Command="{Binding BackCommand}" Margin="0,0,10,0" MinWidth="76" />
+                                    <Button x:Name="StartImportButton" Content="開始匯入" Command="{Binding StartImportCommand}" Style="{StaticResource PrimaryButton}" MinWidth="100" />
+                                </StackPanel>
+                                <WrapPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Preparation.CountText}" FontWeight="SemiBold" Margin="0,0,14,0" />
+                                    <TextBlock Text="匯入成功才會取代上次結果。" Style="{StaticResource MutedText}"
+                                               Visibility="{Binding Preparation.ReplacesResults, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+                                </WrapPanel>
+                            </DockPanel>
+                        </Border>
+                        <!-- 高度不足時整區捲動，表格保留最小高度。高度由 FitPreparation 設定。 -->
+                        <ScrollViewer x:Name="PreparationScroll" VerticalScrollBarVisibility="Auto" Focusable="False" TabIndex="1" KeyboardNavigation.TabNavigation="Local">
+                            <Grid x:Name="PreparationForm">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <WrapPanel Grid.Row="0" Margin="16,8" KeyboardNavigation.TabIndex="1" KeyboardNavigation.TabNavigation="Local">
+                                    <CheckBox x:Name="DetectHostsBox" Content="自動辨識主機" IsChecked="{Binding Preparation.DetectHosts}" Margin="0,6,24,6" />
+                                    <CheckBox x:Name="RecursiveBox" Content="遞迴搜尋子資料夾" IsChecked="{Binding Preparation.Recursive}" Margin="0,6,24,6"
+                                              Visibility="{Binding Preparation.HasFolders, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+                                    <CheckBox x:Name="SaveRulesBox" Content="儲存對應規則" IsChecked="{Binding Preparation.SaveRules}" Margin="0,6,24,6" />
+                                </WrapPanel>
+
+                                <!-- 將儲存的規則 -->
+                                <Border Grid.Row="1" Background="{DynamicResource SurfaceAlt}" Padding="16,8" KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local"
+                                        Visibility="{Binding Preparation.SaveRules, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Preparation.RulesText}" TextWrapping="Wrap" Style="{StaticResource MutedText}" />
+                                        <ScrollViewer MaxHeight="96" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                            <ItemsControl x:Name="RuleItems" ItemsSource="{Binding Preparation.Rules}" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <DockPanel Margin="0,3">
+                                                            <Button DockPanel.Dock="Right" Content="移除" Command="{Binding RemoveCommand}" Click="OnRemoveRule" Padding="9,3" Margin="10,0,4,0"
+                                                                    AutomationProperties.Name="{Binding RemoveText}" />
+                                                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 表格。過窄時整張水平捲動，欄寬與表頭一致。 -->
+                                <ScrollViewer Grid.Row="2" x:Name="TableScroll" TabIndex="4" KeyboardNavigation.TabNavigation="Local" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
+                                    <DockPanel MinWidth="860" Width="{Binding ViewportWidth, ElementName=TableScroll}">
+                                        <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource Border}" BorderThickness="0,1" Height="36">
+                                            <Grid Margin="16,0,34,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="2*" /><ColumnDefinition Width="150" /><ColumnDefinition Width="150" /><ColumnDefinition Width="150" /><ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                <TextBlock Text="檔案路徑" Style="{StaticResource MutedText}" FontWeight="SemiBold" />
+                                                <TextBlock Grid.Column="1" Text="環境" Style="{StaticResource MutedText}" FontWeight="SemiBold" />
+                                                <TextBlock Grid.Column="2" Text="主機" Style="{StaticResource MutedText}" FontWeight="SemiBold" />
+                                                <TextBlock Grid.Column="3" Text="站台" Style="{StaticResource MutedText}" FontWeight="SemiBold" />
+                                                <TextBlock Grid.Column="4" Text="主機辨識依據" Style="{StaticResource MutedText}" FontWeight="SemiBold" />
+                                            </Grid>
+                                        </Border>
+                                        <Grid>
+                                            <ItemsControl x:Name="PreparedRows" PreviewMouseWheel="OnRowsWheel" ItemsSource="{Binding Preparation.Rows}" Focusable="False" VirtualizingPanel.IsVirtualizing="True"
+                                                          ScrollViewer.CanContentScroll="True" AutomationProperties.Name="匯入來源">
+                                                <ItemsControl.Template>
+                                                    <ControlTemplate TargetType="ItemsControl">
+                                                        <ScrollViewer VerticalScrollBarVisibility="Visible" CanContentScroll="True" Focusable="False">
+                                                            <ItemsPresenter />
+                                                        </ScrollViewer>
+                                                    </ControlTemplate>
+                                                </ItemsControl.Template>
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" MinHeight="50">
+                                                            <Grid Margin="16,0,17,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="2*" /><ColumnDefinition Width="150" /><ColumnDefinition Width="150" /><ColumnDefinition Width="150" /><ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                                <TextBlock Text="{Binding Path}" FontFamily="{StaticResource MonoFont}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,6,14,6" />
+                                                                <TextBox Grid.Column="1" Style="{StaticResource NameBox}" Text="{Binding Environment, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding EnvironmentLabel}" />
+                                                                <TextBox Grid.Column="2" Style="{StaticResource NameBox}" Text="{Binding Host, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding HostLabel}" />
+                                                                <TextBox Grid.Column="3" Style="{StaticResource NameBox}" Text="{Binding Site, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding SiteLabel}" />
+                                                                <TextBlock Grid.Column="4" Text="{Binding Evidence}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock Text="目前的選項下沒有可匯入的檔案。" Style="{StaticResource MutedText}" HorizontalAlignment="Center"
+                                                       Visibility="{Binding Preparation.IsEmpty, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+                                        </Grid>
+                                    </DockPanel>
+                                </ScrollViewer>
+
+                                <DockPanel Grid.Row="3" Margin="16,8" KeyboardNavigation.TabIndex="3" KeyboardNavigation.TabNavigation="Local"
+                                           Visibility="{Binding Preparation.UpdateFailed, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+                                    <Button DockPanel.Dock="Right" Content="重試" Command="{Binding Preparation.RetryCommand}" Padding="10,4" />
+                                    <TextBlock Text="無法更新來源清單。" VerticalAlignment="Center" />
+                                </DockPanel>
+
+                                <TextBlock Grid.Row="4" x:Name="ConflictNote" Text="{Binding Preparation.ConflictText}" TextWrapping="Wrap" Margin="16,8"
+                                           Visibility="{Binding Preparation.HasConflicts, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+                                <Border Grid.Row="5" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="16,4,16,8"
+                                        Visibility="{Binding Preparation.HasSkipped, Converter={StaticResource Visible}, FallbackValue=Collapsed}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Preparation.SkippedTitle}" Style="{StaticResource SectionTitle}" Margin="0,4" />
+                                        <ScrollViewer MaxHeight="72" VerticalScrollBarVisibility="Auto" Focusable="False">
+                                            <ItemsControl ItemsSource="{Binding Preparation.Skipped}" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock TextWrapping="Wrap" FontSize="13" Margin="0,2">
+                                                            <Run Text="{Binding Name, Mode=OneWay}" /><Run Text="：" /><Run Text="{Binding Reason, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+            </DockPanel>
 
             <!-- 匯入中與取消中 -->
             <Border Visibility="{Binding IsBusy, Converter={StaticResource Visible}}" MaxWidth="620" Margin="24" Padding="36,32"

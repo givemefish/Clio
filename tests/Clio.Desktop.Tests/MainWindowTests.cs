@@ -8,7 +8,7 @@ using Clio.Presentation;
 
 namespace Clio.Desktop.Tests;
 
-public class MainWindowTests
+public partial class MainWindowTests
 {
     [Fact]
     public Task A1_shortcuts_and_drop_reach_preparation() => UiThread.Run(async () =>
@@ -70,22 +70,30 @@ public class MainWindowTests
     });
 
     [Fact]
-    public Task A3_source_box_changes_counts_on_screen() => UiThread.Run(async () =>
+    public Task A3_choosing_b_changes_counts_on_screen() => UiThread.Run(async () =>
     {
         using var ui = new TestWindow(1360, 820);
         await ui.Import(DemoScenario.Samples);
-        Assert.Equal(("4", "3"), (ui.Find<TextBlock>("RequestCountText").Text, ui.Find<TextBlock>("IssueCountText").Text));
-        Assert.Equal("全部來源", ui.Find<ComboBox>("SourceBox").Text);
+        Assert.Equal(("4", "3"), Counts(ui));
+        Assert.Equal("全部來源", ui.Find<TextBlock>("ScopeText").Text);
+        Assert.False(ui.Find<Border>("SourcePanel").IsVisible);
 
-        ui.Find<ComboBox>("SourceBox").SelectedIndex = 2;
-        await TestWindow.Idle();
-        Assert.Equal(("1", "2"), (ui.Find<TextBlock>("RequestCountText").Text, ui.Find<TextBlock>("IssueCountText").Text));
+        ui.Find<Button>("SourceButton").Focus();
+        await ui.Press(Key.Enter);
+        Assert.True(ui.Find<Border>("SourcePanel").IsVisible);
+        await ui.Press(Key.Tab);
+        Assert.Equal("Tree:全部來源", TestWindow.Focused);
+
+        // 取消 A.log 後只剩 B.log。
+        await ui.Move(Key.Down, "Tree:A.log");
+        await ui.Press(Key.Space);
+        Assert.Equal(("1", "2"), Counts(ui));
         Assert.Equal("500", ((RequestRowViewModel)Assert.Single(ui.Find<ListView>("RequestList").Items)!).Status);
         ui.Capture("05-source-b-1360x820");
 
-        // 取代工作階段後，來源選單回到全部來源。
+        // 取代工作階段後回到全部來源。
         await ui.Import(DemoScenario.Samples);
-        Assert.Equal("全部來源", ui.Find<ComboBox>("SourceBox").Text);
+        Assert.Equal("全部來源", ui.Find<TextBlock>("ScopeText").Text);
         Assert.Equal(4, ui.Find<ListView>("RequestList").Items.Count);
     });
 
@@ -97,7 +105,7 @@ public class MainWindowTests
         using var ui = new TestWindow(width, height);
         await ui.Import(DemoScenario.Samples);
         Assert.Equal((width, height), ((int)ui.Window.ActualWidth, (int)ui.Window.ActualHeight));
-        var wide = width >= 1100;
+        var wide = width >= 1131;
         ui.Capture($"06-results-{width}x{height}");
 
         await ui.Press(Key.Down);
@@ -152,7 +160,7 @@ public class MainWindowTests
         using var ui = new TestWindow(width, height, queries: demo => new LongPathQueries(demo));
         await ui.Import(DemoScenario.Samples);
         AssertInside(ui, ui.Find<Button>("NextButton"));
-        AssertInside(ui, ui.Find<ComboBox>("SourceBox"));
+        AssertInside(ui, ui.Find<Button>("SourceButton"));
 
         await ui.Press(Key.Down);
         await ui.Press(Key.Enter);
@@ -181,7 +189,7 @@ public class MainWindowTests
         }
 
         Assert.Equal(
-            ["OpenFilesButton", "OpenFolderButton", "SourceBox", "SelectedTab", "Paging.log:202",
+            ["OpenFilesButton", "OpenFolderButton", "SourceButton", "SelectedTab", "Paging.log:202",
              "PreviousButton", "NextButton", "Splitter", "CloseDetailButton", "DetailScroll"],
             order);
     });
@@ -243,7 +251,7 @@ public class MainWindowTests
     });
 
     [Theory]
-    [InlineData(1360, 1120, 20, 740)]
+    [InlineData(1360, 1140, 20, 740)]
     [InlineData(1600, 1360, 32, 980)]
     public Task R1_widened_detail_stays_usable_after_the_window_shrinks(
         int before, int after, int steps, int widened) => UiThread.Run(async () =>
@@ -300,7 +308,7 @@ public class MainWindowTests
         await ui.Press(Key.Enter);
         AssertInside(ui, close);
 
-        ui.Window.Width = 1120;
+        ui.Window.Width = 1140;
         await TestWindow.Idle();
         Assert.True(ui.Find<Border>("ListPanel").IsVisible);
         AssertInside(ui, close);
@@ -396,6 +404,9 @@ public class MainWindowTests
         Assert.Contains("示範資料", dialog.Title);
         dialog.Close();
     });
+
+    private static (string, string) Counts(TestWindow ui) =>
+        (ui.Find<TextBlock>("RequestCountText").Text, ui.Find<TextBlock>("IssueCountText").Text);
 
     private static void AssertInside(TestWindow ui, FrameworkElement element)
     {

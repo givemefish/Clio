@@ -112,9 +112,9 @@ internal sealed class TestWindow : IDisposable
         await Idle();
     }
 
-    public async Task Open(DemoScenario scenario)
+    public async Task Open(DemoScenario scenario, bool folder = false)
     {
-        Picker.Next = [DemoPath.Create(scenario)];
+        Picker.Next = [DemoPath.Create(scenario, folder)];
         Shell.OpenFilesCommand.Execute();
         await Idle();
     }
@@ -122,10 +122,28 @@ internal sealed class TestWindow : IDisposable
     public static async Task Idle() =>
         await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
 
+    /// <summary>只把輸入送給自己的視窗。其他程式短暫取得前景時，最多等待兩秒搶回。</summary>
+    private async Task EnsureForeground()
+    {
+        var handle = new WindowInteropHelper(Window).Handle;
+        for (var i = 0; i < 40; i++)
+        {
+            if (Native.GetForegroundWindow() == handle)
+            {
+                return;
+            }
+
+            Window.Activate();
+            Native.SetForegroundWindow(handle);
+            await Task.Delay(50);
+        }
+
+        Assert.Fail("測試視窗不在前景，無法送出輸入。");
+    }
+
     public async Task Press(params Key[] keys)
     {
-        // 只把按鍵送給自己的視窗。
-        Assert.True(Native.GetForegroundWindow() == new WindowInteropHelper(Window).Handle, "測試視窗不在前景，無法送出按鍵。");
+        await EnsureForeground();
         foreach (var key in keys)
         {
             Native.Key(KeyInterop.VirtualKeyFromKey(key), down: true);
@@ -140,10 +158,21 @@ internal sealed class TestWindow : IDisposable
         await Idle();
     }
 
+    /// <summary>重複按鍵直到焦點到達指定位置。</summary>
+    public async Task Move(Key key, string target)
+    {
+        for (var i = 0; i < 30 && Focused != target; i++)
+        {
+            await Press(key);
+        }
+
+        Assert.Equal(target, Focused);
+    }
+
     /// <summary>以系統滑鼠輸入點選元件中央。</summary>
     public async Task Click(FrameworkElement element)
     {
-        Assert.True(Native.GetForegroundWindow() == new WindowInteropHelper(Window).Handle, "測試視窗不在前景，無法點選。");
+        await EnsureForeground();
         var point = element.PointToScreen(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
         Native.Click((int)point.X, (int)point.Y);
         await Task.Delay(60);
@@ -153,6 +182,8 @@ internal sealed class TestWindow : IDisposable
     public static string Focused => Keyboard.FocusedElement switch
     {
         ListViewItem { DataContext: RowViewModel row } => $"{row.Source}:{row.Line}",
+        TreeViewItem { DataContext: SourceNode node } => $"Tree:{node.Name}",
+        TextBox box => System.Windows.Automation.AutomationProperties.GetName(box),
         TabItem tab => tab.IsSelected ? "SelectedTab" : "Tab",
         FrameworkElement element => element.Name.Length > 0 ? element.Name : element.GetType().Name,
         var other => other?.ToString() ?? "(none)",

@@ -28,8 +28,8 @@ public class ShellViewModelTests
 
     private async Task<ImportOutcome> SampleOutcome()
     {
-        var preparation = await _demo.PrepareAsync([DemoPath.Create(DemoScenario.Samples)], default);
-        return await _demo.ImportAsync(preparation.Sources, new Progress<ImportProgress>(), default);
+        var preparation = await _demo.PrepareAsync(new([DemoPath.Create(DemoScenario.Samples)]), default);
+        return await _demo.ImportAsync(new(preparation.Sources, []), new Progress<ImportProgress>(), default);
     }
 
     [Theory]
@@ -55,7 +55,7 @@ public class ShellViewModelTests
         }
 
         Assert.Equal(ShellPhase.Prepared, shell.Phase);
-        Assert.Equal(["A.log", "B.log"], shell.Preparation!.Files);
+        Assert.Equal(["A.log", "B.log"], shell.Preparation!.Rows.Select(r => r.Path));
         Assert.False(shell.Preparation.ReplacesResults);
     }
 
@@ -172,7 +172,7 @@ public class ShellViewModelTests
         Import(shell, DemoScenario.Samples);
         _importer.Finish(await SampleOutcome());
         var explorer = shell.Explorer!;
-        explorer.SelectedSource = explorer.Sources[2];
+        explorer.SelectOnly(explorer.File("B.log"));
 
         Import(shell, DemoScenario.Samples);
         shell.CancelImportCommand.Execute();
@@ -180,7 +180,7 @@ public class ShellViewModelTests
 
         Assert.Equal(ShellPhase.Results, shell.Phase);
         Assert.Same(explorer, shell.Explorer);
-        Assert.Equal("B.log", shell.Explorer!.SelectedSource.Name);
+        Assert.Equal(SourceScope.Of([2]), shell.Explorer!.Selection.Scope);
         Assert.Contains("上次的結果", shell.Notice!.Message);
     }
 
@@ -236,11 +236,11 @@ public class ShellViewModelTests
 
         var manual = ManualShell();
         Import(manual, DemoScenario.Samples);
-        var sources = _importer.Sources;
+        var request = _importer.Request;
         _importer.Finish(new ImportOutcome.Failed(ImportFailureReason.DiskFull, null));
         manual.RetryImportCommand.Execute();
         Assert.Equal(2, _importer.Calls);
-        Assert.Same(sources, _importer.Sources);
+        Assert.Same(request, _importer.Request);
         Assert.Equal(ShellPhase.Importing, manual.Phase);
     }
 
