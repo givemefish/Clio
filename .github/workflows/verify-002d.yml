@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        continue-on-error: true
       - run: |
           Copy-Item docs/reviews/002a-pr-4-probe.cs.txt tests/Clio.Desktop.Tests/Probe.cs
           dotnet build Clio.slnx -c Release
