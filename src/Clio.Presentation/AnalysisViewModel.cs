@@ -14,6 +14,9 @@ public sealed record SummaryItem(string Label, string Value, string Detail, Rela
     public string AccessibleName => $"{Label} {Value}，{Detail}";
 
     public bool HasCommand => Command is not null;
+
+    /// <summary>輔助技術以此作為項目名稱。</summary>
+    public override string ToString() => AccessibleName;
 }
 
 /// <summary>

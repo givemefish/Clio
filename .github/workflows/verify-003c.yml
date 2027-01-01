@@ -24,6 +24,22 @@ jobs:
         run: dotnet test tests/Clio.Desktop.Tests -c Release --no-build --nologo
         env:
           CLIO_SCREENSHOTS: ${{ runner.temp }}\shots
+      - name: desktop 125%
+        if: ${{ !cancelled() }}
+        run: |
+          ./.github/scale125.ps1
+          dotnet test tests/Clio.Desktop.Tests -c Release --no-build --nologo --filter "FullyQualifiedName~T_C"
+        env:
+          CLIO_SCREENSHOTS: ${{ runner.temp }}\shots125
+      - name: other projects
+        if: ${{ !cancelled() }}
+        run: |
+          $failed = $false
+          foreach ($p in 'Application', 'Presentation', 'Import', 'Storage') {
+            dotnet test "tests/Clio.$p.Tests" -c Release --no-build --nologo
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
       - name: real program, high contrast
         if: ${{ !cancelled() }}
         run: ./.github/e2e.ps1 "$env:RUNNER_TEMP\shots"
@@ -32,6 +48,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force docs/deliveries/003c | Out-Null
           Get-ChildItem "$env:RUNNER_TEMP\shots\003c-*.png" -ErrorAction Ignore | ForEach-Object { Copy-Item $_ ("docs/deliveries/003c/" + $_.Name.Substring(5)) }
+          Get-ChildItem "$env:RUNNER_TEMP\shots125\003c-*.png" -ErrorAction Ignore | ForEach-Object { Copy-Item $_ ("docs/deliveries/003c/sys125-" + $_.Name.Substring(5)) }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/deliveries/003c

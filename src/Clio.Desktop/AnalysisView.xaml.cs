@@ -9,6 +9,9 @@ namespace Clio.Desktop;
 /// <summary>趨勢與統計。此處只處理焦點、按鍵與表格選取，狀態都在 <see cref="AnalysisViewModel"/>。</summary>
 public partial class AnalysisView : UserControl
 {
+    private const double MinimumChartHeight = 140;
+    private const double MaximumChartHeight = 220;
+
     private bool _isSelecting;
 
     public AnalysisView() => InitializeComponent();
@@ -51,6 +54,10 @@ public partial class AnalysisView : UserControl
             }
         });
     }
+
+    /// <summary>視窗很矮時縮小圖表，讓整張圖不必捲動就能框選。</summary>
+    private void OnScrollSizeChanged(object sender, SizeChangedEventArgs e) =>
+        Chart.Height = Math.Clamp(e.NewSize.Height - 12, MinimumChartHeight, MaximumChartHeight);
 
     private static void FocusAll(TextBox box)
     {

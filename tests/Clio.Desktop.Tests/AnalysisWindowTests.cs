@@ -149,6 +149,8 @@ public sealed partial class RealImportTests
         await Until(() => analysis.HoverIndex == 1);
         Assert.Equal(focused, ui.Find<TextBlock>("ReadoutText").Text);
 
+        ui.Find<Button>("ClearPeriodButton").BringIntoView();
+        await TestWindow.Idle();
         await ui.Click(ui.Find<Button>("ClearPeriodButton"));
         await Analyzed(analysis);
         Assert.Equal((false, "8", "EditPeriodButton"), (analysis.HasPeriod, analysis.SummaryItems[0].Value, TestWindow.Focused));
@@ -162,7 +164,9 @@ public sealed partial class RealImportTests
     public Task T_C2_C4_everything_is_reachable_from_the_keyboard(int width, int height) => UiThread.Run(async () =>
     {
         var (ui, analysis) = await OpenT(width, height);
-        ui.Find<TabItem>("AnalysisTab").Focus();
+        ((TabItem)ui.Find<TabControl>("Tabs").Items[0]).Focus();
+        await ui.Press(Key.Right);
+        await ui.Press(Key.Right);
         await Analyzed(analysis);
         Assert.Equal("SelectedTab", TestWindow.Focused);
 
@@ -175,6 +179,7 @@ public sealed partial class RealImportTests
         await Analyzed(analysis);
         Assert.Equal("4｜66.67%｜1｜900 ms｜700 B｜70 B", Values(analysis));
         Assert.Equal("Chart", TestWindow.Focused);
+        ui.Capture($"003c-06-keyboard-chart-{width}x{height}");
         await ui.Press(Key.LeftShift, Key.Right);
         Assert.Equal((1, 2), analysis.PreviewBuckets);
         await ui.Press(Key.Escape);

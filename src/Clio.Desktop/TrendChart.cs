@@ -34,6 +34,7 @@ public sealed class TrendChart : FrameworkElement
     private AnalysisViewModel? _model;
     private Rect _plot;
     private bool _isDragging;
+    private Point _mouse;
 
     public TrendChart()
     {
@@ -227,8 +228,10 @@ public sealed class TrendChart : FrameworkElement
         {
             model.MoveTo(IndexAt(point), extend: true);
         }
-        else
+        else if (PointToScreen(point) is var screen && screen != _mouse)
         {
+            // 版面捲動也會觸發此事件。游標沒有真的移動時，保留鍵盤的讀值。
+            _mouse = screen;
             model.HoverIndex = _plot.Contains(point) ? IndexAt(point) : -1;
         }
     }
