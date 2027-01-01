@@ -1,6 +1,6 @@
 # 002A 交付說明 · WPF 介面與狀態
 
-**狀態**　A1–A5 與 R1 已通過驗收。多主機增補 A6–A10 已實作，待 Codex 驗收。對應[任務書](../../tasks/002a-shell.md)、[操作設計](../../design/002-ux.md)與[架構契約](../../design/002-architecture.md)。
+**狀態**　A1–A5 與 R1 已通過驗收。多主機增補 A6–A10 已依 [PR #4 驗收報告](../../reviews/002a-pr-4.md)修正 R1–R5，待 Codex 複驗。對應[任務書](../../tasks/002a-shell.md)、[操作設計](../../design/002-ux.md)與[架構契約](../../design/002-architecture.md)。
 
 ![1440 × 820，只選 WEB01 與 WEB03，右側開啟 WEB03 第 7 行的 500 請求](20-cross-host-1440x820.png)
 
@@ -24,9 +24,9 @@
 | 契約 | 語意 | 接手的任務 |
 | --- | --- | --- |
 | `ISourcePreparer.PrepareAsync(SourceRequest)` | 選檔、資料夾與拖放共用。輸入路徑、`Recursive` 與 `DetectHosts`，傳回待確認的 `LogSource`、`SkippedSource` 與 `HasFolders`。使用者切換選項時會以相同路徑重新呼叫，`FullPath` 相同視為同一來源，畫面據此保留手動值。沒有可用檔案時傳回空清單。 | C |
-| `LogSource` | ID、匯入順序、檔名、`FullPath`（開檔與去重）、`PreviewPath`（只供確認表格顯示）與 `SourceAttribution`。同名檔各有自己的 ID，顯示時由畫面附加序號。 | C |
-| `SourceAttribution` | 環境、主機、站台，缺值為 `null`，不傳「未指定」。`Evidence` 為主機的判定依據，列舉順序即優先順序。`HasConflict` 代表同一依據對應多台主機，此時主機為 `null`，手動指定後仍保留標記。 | B、C |
-| `IImportService.ImportAsync(ImportRequest, progress, token)` | `ImportRequest` 含確認後的來源快照與 `RulesToSave`。規則只在成功發布後寫入，取消或失敗時不寫入。結果為 `Completed(SessionSummary)`、`Canceled` 或 `Failed(Reason, FileName)`。資源釋放後才結束。發布後才收到的取消不生效。 | C |
+| `LogSource` | ID、匯入順序、檔名、`FullPath`（開檔與去重）、`PreviewPath`（只供確認表格顯示）與 `SourceAttribution`。`FullPath` 須為正規化的完整路徑，比對時不分大小寫。`Folder` 由它推得，是對應規則的識別。同名檔各有自己的 ID，顯示時由畫面附加序號。 | C |
+| `SourceAttribution` | 環境、主機、站台，缺值為 `null`，不傳「未指定」。`Evidence` 為主機的判定依據，列舉順序即優先順序。`HasConflict` 代表同一依據對應多台主機，此時主機為 `null`。手動指定、清空或關閉自動辨識後仍保留標記，重新辨識後不再衝突才清除。 | B、C |
+| `IImportService.ImportAsync(ImportRequest, progress, token)` | `ImportRequest` 含確認後的來源快照與 `RulesToSave`。規則只在成功發布後寫入，取消或失敗時不寫入。結果為 `Completed(SessionSummary)`、`Canceled` 或 `Failed(Reason, FileName)`。資源釋放後才結束。發布前須再檢查一次取消。發布後才收到的取消不生效。 | C |
 | `SessionSummary` | 工作階段 ID 與各來源的最終歸屬、兩類筆數。來源樹、標籤、統計與頁數都由此計算，切換時不需重新計數。 | B、C |
 | `SourceScope` | `All`、`None` 與 `Of(ids)` 分開表示。空集合等於 `None`。不屬於工作階段的 ID 查無資料，不會擴張成全部。 | B、D |
 | `ILogQueryService.GetRequestsAsync` | 先依範圍過濾，再以 UTC 時間升冪、來源順序、行號排序，缺時排最後，最後才分頁。 | B、D |
@@ -96,7 +96,7 @@ dotnet run --project src/Clio.Desktop -c Release
 - **同時刻排序**　「先顯示 WEB01，再顯示 WEB03」依匯入順序決定，不依主機名稱。
 - **手動開關來源**　寬、窄視窗各自記住，避免縮小視窗時來源突然蓋住清單。
 - **關閉自動辨識**　只清除推估的主機，環境與站台保留。
-- **對應規則**　以資料夾為單位。同一資料夾內的檔案歸屬不一致時，無法以一條規則表示，因此不列出。示範版只保留在記憶體，不會套用到下一次匯入。
+- **對應規則**　以資料夾為單位。同一資料夾內的檔案歸屬不一致時，無法以一條規則表示，因此不列出。比較時不分大小寫。移除的規則會維持移除，重新勾選「儲存對應規則」才再次列出。示範版只保留在記憶體，不會套用到下一次匯入。
 - **選單來源**　原本的來源下拉選單已由來源樹取代。
 
 ## 未驗證項目
@@ -105,7 +105,6 @@ dotnet run --project src/Clio.Desktop -c Release
 - **從檔案總管實際拖放**　測試直接觸發視窗的拖放事件。
 - **滑鼠操作與螢幕助讀程式**　未以實際裝置測試。
 - **Windows 高對比模式**　只驗證系統色資源能載入並套用，[截圖](13-system-colors-1360x820.png)使用一般佈景主題的系統色，未切換實際的高對比佈景主題。
-- **最小視窗 560 × 480**　按鈕不會被擠出，但確認表格同時顯示規則與略過項目時，可見的列數很少，需要捲動。
 - **主機辨識、遞迴搜尋與規則儲存**　都以合成結果模擬，真實行為由 002C 驗證。
 
 ## 驗收修正 R1
@@ -142,3 +141,27 @@ dotnet run --project src/Clio.Desktop -c Release
 | [53122283448](https://github.com/givemefish/Clio/actions/runs/53122283448) `ada4fb3` | 調整欄寬與規則說明後重驗。Presentation 通過 51，Desktop 通過 28，略過 0 | 79 秒 |
 
 計費資料尚未結算，依公開儲存庫的計價估算為 0 元。
+
+## 驗收修正 · PR #4 R1–R5
+
+| 項目 | 修正 | 回歸測試 |
+| --- | --- | --- |
+| R1 | 新結果準備完畢後、發布前再次檢查取消。原結果與既有規則不變 | `R1_cancel_*`（3 項） |
+| R2 | 確認表格分開保存已知衝突。底部提示區分「目前未指定」與「已採用手動指定」 | `R2_*`（2 項） |
+| R3 | 以 `LogSource.Folder` 分組，規則顯示完整資料夾。涵蓋所選根目錄與跨根同名相對路徑 | `R3_*`（4 項，共 6 個案例） |
+| R4 | 跨次預覽以不分大小寫的完整路徑比對，保留手動值與明確清空 | `R4_*` |
+| R5 | 高度不足時整個確認區可捲動，表格保留表頭與至少三列。「返回」與「開始匯入」固定在下方 | `R5_*`（三種尺寸） |
+
+示範資料的完整路徑改為虛構的 `C:\Demo\<情境>\…`，只作為識別，不會開啟。另採納可選建議，預先建立來源樹的 ID 與重名索引。
+
+![560 × 480，顯示規則時仍可編輯第 4 列](26-confirm-edit-560x480.png)
+
+其他尺寸：[1024 × 700](26-confirm-edit-1024x700.png)、[1360 × 820](26-confirm-edit-1360x820.png)。
+
+鍵盤步驟：
+
+1. 將視窗縮到最小，按 Ctrl+Shift+O 選「多主機」。
+2. 將 WEB02 的主機改為 WEB05，回到「儲存對應規則」按空白鍵。
+3. 持續按 Tab，依序經過「移除」、7 列共 21 個輸入欄、「返回」與「開始匯入」。確認區會自動捲動，讓焦點保持可見。
+
+[執行 53124540084](https://github.com/givemefish/Clio/actions/runs/53124540084)（2027-01-01，`496fbf4`，93 秒）：Presentation 通過 63，Desktop 通過 40，失敗與略過皆為 0。Desktop 含專案測試 31 項，以及未修改的[獨立補測](../../reviews/002a-pr-4-probe.cs.txt) 9 項。執行前核對儲存庫仍為公開、沒有進行中的工作，當日第 12 次，依公開儲存庫計價估算為 0 元。
