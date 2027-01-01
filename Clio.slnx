@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Clio.W3c/Clio.W3c.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Clio.W3c.Tests/Clio.W3c.Tests.csproj" />
+  </Folder>
+</Solution>
