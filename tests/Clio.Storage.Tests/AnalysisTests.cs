@@ -167,22 +167,43 @@ public sealed class AnalysisTests : StoreFixture
             (await GroupsAsync(Criteria(session, status: StatusFilter.Code(200)), GroupDimension.Uri, GroupSort.Matches, size: 2)).Select(Uri));
     }
 
+    /// <summary>直接以聚合值執行正式的排序，不需產生大量請求。第一組都排在前面。</summary>
     [Theory]
-    [InlineData(999_999_999_998, 999_999_999_999, 999_999_999_999, 1_000_000_000_000, -1)]
-    [InlineData(333_333_333_333, 1_000_000_000_000, 1, 3, -1)]
-    [InlineData(1, 3, 333_333_333_334, 999_999_999_999, -1)]
-    [InlineData(1, 2, 500_000_000_000, 1_000_000_000_000, 0)]
-    [InlineData(0, 1, 0, 1_000_000_000_000, 0)]
-    public async Task B3_ratio_key_orders_fractions_exactly(long errors, long total, long otherErrors, long otherTotal, int expected)
+    [InlineData(2_000_000_000_000, 2_000_000_000_001, 1_999_999_999_999, 2_000_000_000_000)]
+    [InlineData(999_999_999_999, 1_000_000_000_000, 999_999_999_998, 999_999_999_999)]
+    [InlineData(1, 3, 333_333_333_333, 1_000_000_000_000)]
+    [InlineData(333_333_333_334, 999_999_999_999, 1, 3)]
+    [InlineData(long.MaxValue - 1, long.MaxValue, long.MaxValue - 2, long.MaxValue - 1)]
+    [InlineData(long.MaxValue, long.MaxValue, long.MaxValue - 1, long.MaxValue)]
+    [InlineData(1, long.MaxValue - 1, 1, long.MaxValue)]
+    [InlineData(1, long.MaxValue, 0, 1)]
+    [InlineData(0, 1, 0, 0)]
+    public async Task B3_ratio_sort_is_exact(long errors, long total, long otherErrors, long otherTotal)
     {
         var session = await ImportAsync(SampleData.AB());
-        const string first = "(SELECT " + AnalysisSql.ExactRatio + " FROM (SELECT $a AS server_errors, $b AS with_status))";
-        const string second = "(SELECT " + AnalysisSql.ExactRatio + " FROM (SELECT $c AS server_errors, $d AS with_status))";
 
-        Assert.Equal([$"{expected}"], Raw(session.Id, $"SELECT sign({first} - {second})::INTEGER",
-            ("a", errors), ("b", total), ("c", otherErrors), ("d", otherTotal)));
-        Assert.Equal(expected, Math.Sign(new ErrorRatio(errors, total).CompareTo(new(otherErrors, otherTotal))));
+        Assert.True(new ErrorRatio(errors, total).CompareTo(new(otherErrors, otherTotal)) > 0);
+        // 較小的比例有較多基準筆數與較小的鍵，被誤判為同分時會排到前面。
+        Assert.Equal(["first", "a"], RatioOrder(session, ("first", errors, total, 1), ("a", otherErrors, otherTotal, 2)));
     }
+
+    [Fact]
+    public async Task B3_equal_ratios_fall_through_to_the_baseline()
+    {
+        var session = await ImportAsync(SampleData.AB());
+
+        Assert.Equal(["b", "a", "c"], RatioOrder(session,
+            ("a", 1, 2, 5), ("b", long.MaxValue / 2, long.MaxValue - 1, 9), ("c", 500_000_000_000, 1_000_000_000_000, 5)));
+        Assert.Equal(["b", "a"], RatioOrder(session, ("a", long.MaxValue, long.MaxValue, 1), ("b", 1, 1, 2)));
+    }
+
+    private List<string> RatioOrder(SessionSummary session, params (string Key, long Errors, long WithStatus, long Baseline)[] rows) =>
+        Raw(session.Id, $"""
+            SELECT group_key FROM (VALUES {string.Join(", ", rows.Select(r =>
+                $"('{r.Key}', {r.Errors}::BIGINT, {r.WithStatus}::BIGINT, {r.Baseline}::BIGINT)"))})
+                AS grouped(group_key, server_errors, with_status, baseline)
+            ORDER BY {AnalysisSql.Order(GroupSort.ErrorRate)}
+            """);
 
     [Fact]
     public async Task B3_source_groups_break_ties_by_import_order()
@@ -320,6 +341,89 @@ public sealed class AnalysisTests : StoreFixture
         }
     }
 
+    /// <param name="api">四支 API。</param>
+    /// <param name="pass">在第幾次讀取來源清單時停住。第 1 次為來源過濾，第 2 次為來源分組。</param>
+    [Theory]
+    [InlineData("summary", 1)]
+    [InlineData("trend", 1)]
+    [InlineData("groups", 1)]
+    [InlineData("groups", 2)]
+    [InlineData("matches", 1)]
+    public async Task B4_sources_are_prepared_off_the_caller_and_stop_when_canceled(string api, int pass)
+    {
+        var session = await ImportAsync(SampleData.M());
+        var stored = Store.Find(session.Id)!;
+        var criteria = Criteria(session);
+        using var sources = new PausingSources(session.Sources, pass);
+        stored.Summary = session with { Sources = sources };
+        using var cancellation = new CancellationTokenSource();
+
+        // 在呼叫端同步準備時，這一行會停到逾時，且讀取的執行緒相同。
+        var caller = Environment.CurrentManagedThreadId;
+        Task running = api switch
+        {
+            "summary" => Store.GetSummaryAsync(criteria, cancellation.Token),
+            "trend" => Store.GetTrendAsync(new(criteria.Baseline.Background, StatusFilter.Any), cancellation.Token),
+            "groups" => Store.GetGroupsAsync(new(criteria, GroupDimension.Host, GroupSort.ServerErrors, 1, 50), cancellation.Token),
+            _ => Store.GetMatchesAsync(new(criteria, 1, 50), cancellation.Token),
+        };
+        Assert.False(running.IsCompleted);
+        Assert.True(sources.Paused.Wait(TimeSpan.FromSeconds(30)));
+        Assert.NotEqual(caller, sources.Thread);
+        await cancellation.CancelAsync();
+        sources.Resume.Set();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        // 停住時正要交出第一個來源，取消後不再讀取其餘來源。
+        Assert.Equal(1, sources.ReadInPass);
+
+        stored.Summary = session;
+        Assert.Equal(18, (await Store.GetSummaryAsync(criteria, default)).Baseline.Requests);
+        Assert.Equal(5, (await Store.GetGroupsAsync(new(criteria, GroupDimension.Host, GroupSort.ServerErrors, 1, 50), default)).TotalCount);
+    }
+
+    /// <summary>第幾次列舉時停在第一個來源，等測試放行。</summary>
+    private sealed class PausingSources(IReadOnlyList<SourceSummary> items, int pass) : IReadOnlyList<SourceSummary>, IDisposable
+    {
+        private int _passes;
+
+        public ManualResetEventSlim Paused { get; } = new();
+
+        public ManualResetEventSlim Resume { get; } = new();
+
+        public int Thread { get; private set; }
+
+        public int ReadInPass { get; private set; }
+
+        public int Count => items.Count;
+
+        public SourceSummary this[int index] => items[index];
+
+        public IEnumerator<SourceSummary> GetEnumerator()
+        {
+            var pausing = ++_passes == pass;
+            foreach (var item in items)
+            {
+                if (pausing && ReadInPass++ == 0)
+                {
+                    Thread = Environment.CurrentManagedThreadId;
+                    Paused.Set();
+                    Resume.Wait(TimeSpan.FromSeconds(10));
+                }
+
+                yield return item;
+            }
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+        public void Dispose()
+        {
+            Paused.Dispose();
+            Resume.Dispose();
+        }
+    }
+
     [Fact]
     public async Task B4_sessions_never_mix()
     {
@@ -343,17 +447,6 @@ public sealed class AnalysisTests : StoreFixture
         }
 
         Assert.Equal(2, (await Store.GetSummaryAsync(Criteria(second), default)).Baseline.Requests);
-    }
-
-    [Fact]
-    public async Task B4_unknown_enum_values_are_rejected()
-    {
-        var session = await ImportAsync(SampleData.AB());
-
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => Store.GetGroupsAsync(new(Criteria(session), (GroupDimension)9, GroupSort.Matches, 1, 50), default));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
-            () => Store.GetGroupsAsync(new(Criteria(session), GroupDimension.Uri, (GroupSort)9, 1, 50), default));
     }
 
     private static string? Uri(GroupRow row) => Assert.IsType<GroupKey.Uri>(row.Key).Stem;

@@ -8,7 +8,15 @@ using Clio.Storage;
 
 const int SourceCount = 8;
 const int UrlCount = 20_000;
-var total = args.Length > 0 ? int.Parse(args[0]) : 1_000_000;
+const int GroupPageSize = 50;
+const int MatchPageSize = 200;
+var total = 1_000_000;
+if (args.Length > 0 && (!int.TryParse(args[0], out total) || total < 1))
+{
+    Console.Error.WriteLine("筆數必須是正整數。");
+    return 1;
+}
+
 var root = Path.Combine(Path.GetTempPath(), $"clio-measure-{Guid.NewGuid():N}");
 var start = new DateTimeOffset(2026, 8, 1, 0, 0, 0, TimeSpan.Zero);
 
@@ -36,14 +44,21 @@ await using (var store = new DuckDbSessionStore(root))
     var all = new AnalysisCriteria(new(background, null), StatusFilter.Any);
     var hour = new UtcTickRange(start.AddHours(10).UtcTicks, start.AddHours(11).UtcTicks);
     var errors = new AnalysisCriteria(new(background, hour), StatusFilter.Class(5));
+    // 末頁依實際總數計算，筆數較少時 URL 也不會全部出現。
+    var urls = (await store.GetGroupsAsync(new(all, GroupDimension.Uri, GroupSort.ErrorRate, 1, 1), default)).TotalCount;
+    var lastGroups = new GroupQuery(all, GroupDimension.Uri, GroupSort.ErrorRate, LastPage(urls, GroupPageSize), GroupPageSize);
+    var lastMatches = new MatchQuery(all, LastPage(total, MatchPageSize), MatchPageSize);
+    Console.WriteLine($"末頁：URL 分組第 {lastGroups.PageNumber} 頁 {(await store.GetGroupsAsync(lastGroups, default)).Items.Count} 組，"
+        + $"符合請求第 {lastMatches.PageNumber} 頁 {(await store.GetMatchesAsync(lastMatches, default)).Items.Count} 筆");
+
     await Measure("摘要，不限", () => store.GetSummaryAsync(all, default));
     await Measure("摘要，1 小時與 5xx", () => store.GetSummaryAsync(errors, default));
     await Measure("趨勢，不限", () => store.GetTrendAsync(new(background, StatusFilter.Any), default));
-    await Measure("URL 分組，5xx 數", () => store.GetGroupsAsync(new(all, GroupDimension.Uri, GroupSort.ServerErrors, 1, 50), default));
-    await Measure("URL 分組，比例，末頁", () => store.GetGroupsAsync(new(all, GroupDimension.Uri, GroupSort.ErrorRate, UrlCount / 50, 50), default));
-    await Measure("主機分組", () => store.GetGroupsAsync(new(all, GroupDimension.Host, GroupSort.ServerErrors, 1, 50), default));
-    await Measure("符合請求首頁，1 小時與 5xx", () => store.GetMatchesAsync(new(errors, 1, 200), default));
-    await Measure("符合請求深頁，不限", () => store.GetMatchesAsync(new(all, total / 200, 200), default));
+    await Measure("URL 分組，5xx 數", () => store.GetGroupsAsync(new(all, GroupDimension.Uri, GroupSort.ServerErrors, 1, GroupPageSize), default));
+    await Measure("URL 分組，比例，末頁", () => store.GetGroupsAsync(lastGroups, default));
+    await Measure("主機分組", () => store.GetGroupsAsync(new(all, GroupDimension.Host, GroupSort.ServerErrors, 1, GroupPageSize), default));
+    await Measure("符合請求首頁，1 小時與 5xx", () => store.GetMatchesAsync(new(errors, 1, MatchPageSize), default));
+    await Measure("符合請求深頁，不限", () => store.GetMatchesAsync(lastMatches, default));
 
     using var cancellation = new CancellationTokenSource();
     var running = store.GetTrendAsync(new(background, StatusFilter.Any), cancellation.Token);
@@ -72,6 +87,9 @@ await using (var store = new DuckDbSessionStore(root))
 }
 
 Directory.Delete(root, recursive: true);
+return 0;
+
+static int LastPage(long count, int size) => (int)((count + size - 1) / size);
 
 static async Task Measure(string name, Func<Task> query)
 {

@@ -14,12 +14,17 @@ internal sealed class AnalysisSql
     private const string BaselineColumns =
         $"count(*) AS baseline, count(status) AS with_status, count(*) FILTER (WHERE {IsServerError}) AS server_errors";
 
+    private const string Scale = "9223372036854775808::HUGEINT";
+    private const string Scaled = $"server_errors::HUGEINT * {Scale}";
+    private const string Divisor = "nullif(with_status, 0)::HUGEINT";
+
     /// <summary>
-    /// 把比例轉成可排序的整數，等同以原分數比較。兩個不同分數至少相差 1 / (兩分母相乘)，
-    /// 放大 10^24 倍後必有不同的整數部分，因此在每組 10^12 筆以內都精確。未知比例為 NULL。
+    /// 以長除法取比例的前兩位（2^63 進位），依序降冪等同以原分數比較。未知比例為 NULL。
+    /// 筆數小於 2^63，兩個不同分數相差超過 2^-126，兩位合計 126 個二進位小數位必能區分。
+    /// 被除數與餘數都小於 2^63，乘上進位後小於 2^126，不會超出 HUGEINT。
     /// </summary>
-    internal const string ExactRatio =
-        "(server_errors::HUGEINT * 1000000000000000000000000::HUGEINT) // nullif(with_status, 0)::HUGEINT";
+    private const string ByRatio =
+        $"({Scaled}) // {Divisor} DESC NULLS LAST, (({Scaled}) % {Divisor} * {Scale}) // {Divisor}";
 
     private readonly string _where;
     private readonly string _isMatch;
@@ -129,13 +134,7 @@ internal sealed class AnalysisSql
                 "JOIN (SELECT unnest($group_sources) AS source_id, unnest($group_keys) AS group_order) AS members USING (source_id)"),
             _ => throw new ArgumentOutOfRangeException(nameof(dimension)),
         };
-        var order = sort switch
-        {
-            GroupSort.ServerErrors => "server_errors",
-            GroupSort.ErrorRate => ExactRatio,
-            GroupSort.Matches => "matches",
-            _ => throw new ArgumentOutOfRangeException(nameof(sort)),
-        } + " DESC NULLS LAST, baseline DESC, group_key ASC NULLS LAST";
+        var order = Order(sort);
         return $"""
             WITH grouped AS MATERIALIZED (
                 SELECT {BaselineColumns}, count(*) FILTER (WHERE {_isMatch}) AS matches, {key} AS group_key
@@ -150,6 +149,15 @@ internal sealed class AnalysisSql
             ORDER BY {order}
             """;
     }
+
+    /// <summary>套用在 server_errors、with_status、matches、baseline 與 group_key 欄位的完整排序。</summary>
+    internal static string Order(GroupSort sort) => sort switch
+    {
+        GroupSort.ServerErrors => "server_errors",
+        GroupSort.ErrorRate => ByRatio,
+        GroupSort.Matches => "matches",
+        _ => throw new ArgumentOutOfRangeException(nameof(sort)),
+    } + " DESC NULLS LAST, baseline DESC, group_key ASC NULLS LAST";
 
     public string MatchCount => $"SELECT count(*) FROM requests {MatchWhere}";
 
