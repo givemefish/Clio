@@ -95,10 +95,23 @@ internal sealed class TestWindow : IDisposable
     {
         var demo = new DemoBackend(delay ?? ((_, _) => Task.CompletedTask));
         Shell = new(Picker, demo, demo, queries?.Invoke(demo) ?? demo, TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8"));
-        Window = new(Shell) { Width = width, Height = height, WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0 };
-        Window.Show();
-        Window.Activate();
-        Native.SetForegroundWindow(new WindowInteropHelper(Window).Handle);
+        Window = Show(width, height);
+    }
+
+    /// <summary>以其他服務組裝的主視窗。</summary>
+    public TestWindow(double width, double height, Func<FakePicker, ShellViewModel> shell)
+    {
+        Shell = shell(Picker);
+        Window = Show(width, height);
+    }
+
+    private MainWindow Show(double width, double height)
+    {
+        var window = new MainWindow(Shell) { Width = width, Height = height, WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0 };
+        window.Show();
+        window.Activate();
+        Native.SetForegroundWindow(new WindowInteropHelper(window).Handle);
+        return window;
     }
 
     public T Find<T>(string name) where T : FrameworkElement =>

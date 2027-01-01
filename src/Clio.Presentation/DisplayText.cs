@@ -33,6 +33,9 @@ internal static class DisplayText
         SkipReason.DirectoryLink => "不讀取目錄連結",
         SkipReason.NotFound => "找不到檔案",
         SkipReason.AccessDenied => "沒有讀取權限",
+        SkipReason.FileLink => "不讀取檔案連結",
+        SkipReason.FileInUse => "檔案正由其他程式使用",
+        SkipReason.Unreadable => "無法讀取檔案",
         _ => "無法使用",
     };
 
@@ -47,16 +50,30 @@ internal static class DisplayText
             HostEvidence.ServerIpMap => "IP 對照",
             _ => "無法辨識",
         };
-        return WithConflict(text, value.HasConflict);
+        return WithConflict(text, value.HasConflict, value.HasSiteConflict);
     }
 
-    public static string WithConflict(string text, bool hasConflict) => hasConflict ? text + "，主機名稱衝突" : text;
+    public static string WithConflict(string text, bool hasConflict, bool hasSiteConflict = false) =>
+        text + (hasConflict ? "，主機名稱衝突" : "") + (hasSiteConflict ? "，站台名稱衝突" : "");
+
+    /// <summary>匯入後的歸屬與確認時不同之處。</summary>
+    public static string Change(SourceAttribution before, SourceAttribution after)
+    {
+        var host = after.HasConflict && !before.HasConflict
+            ? after.Host is null ? "主機名稱衝突，目前未指定主機" : $"主機名稱衝突，仍採用 {after.Host}"
+            : after.Host != before.Host ? $"主機改為 {after.Host ?? UnknownHost}" : null;
+        var site = after.HasSiteConflict && !before.HasSiteConflict
+            ? after.Site is null ? "站台名稱衝突，目前未指定站台" : $"站台名稱衝突，仍採用 {after.Site}"
+            : after.Site != before.Site ? $"站台改為 {after.Site ?? UnknownSite}" : null;
+        return string.Join("；", new[] { host, site }.OfType<string>());
+    }
 
     public static string Failure(ImportFailureReason reason) => reason switch
     {
         ImportFailureReason.FileNotFound => "檔案已移動或刪除。請重新選擇檔案。",
         ImportFailureReason.AccessDenied => "沒有讀取權限。請確認檔案權限後重試。",
         ImportFailureReason.FileInUse => "檔案正由其他程式使用。請關閉該程式後重試。",
+        ImportFailureReason.ReadFailure => "無法讀取檔案。請確認磁碟或網路連線後重試。",
         ImportFailureReason.DiskFull => "磁碟空間不足。請清出空間後重試。",
         ImportFailureReason.StorageFailure => "無法寫入暫存資料。請重試。",
         _ => "發生未預期的錯誤。請重試或改選其他檔案。",

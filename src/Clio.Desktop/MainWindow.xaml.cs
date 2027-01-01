@@ -15,6 +15,8 @@ public partial class MainWindow : Window
     private const double MinimumTableHeight = 204;
 
     private readonly ShellViewModel _shell;
+    private bool _isClosing;
+    private bool _canClose;
 
     public MainWindow(ShellViewModel shell)
     {
@@ -24,6 +26,48 @@ public partial class MainWindow : Window
         shell.PropertyChanged += OnShellChanged;
         Loaded += (_, _) => FocusCurrentPhase();
         PreparationForm.LayoutUpdated += (_, _) => FitPreparation();
+    }
+
+    /// <summary>先取消匯入並清理暫存，完成後才真正關閉。期間視窗維持回應。</summary>
+    protected override async void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || _canClose)
+        {
+            return;
+        }
+
+        if (_isClosing)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        _isClosing = true;
+        var cleanup = _shell.ShutDownAsync();
+        if (cleanup.IsCompletedSuccessfully && cleanup.Result.Count == 0)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        try
+        {
+            var directories = await cleanup;
+            if (directories.Count > 0)
+            {
+                MessageBox.Show(this, "以下暫存資料夾無法刪除，可在關閉 Clio 後手動刪除：\n" + string.Join("\n", directories),
+                    "Clio", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+        catch (Exception)
+        {
+            // 清理失敗不阻擋關閉。App 結束前會再試一次。
+        }
+
+        _canClose = true;
+        // Closing 事件返回後才能再次關閉。
+        _ = Dispatcher.BeginInvoke(Close);
     }
 
     private void OnShellChanged(object? sender, PropertyChangedEventArgs e)
@@ -54,7 +98,7 @@ public partial class MainWindow : Window
                 PreparationScroll.ScrollToTop();
                 StartImportButton.Focus();
                 break;
-            case ShellPhase.Importing or ShellPhase.Canceling:
+            case ShellPhase.Preparing or ShellPhase.Importing or ShellPhase.Canceling:
                 BusyHeading.Focus();
                 break;
             case ShellPhase.Results:
@@ -93,6 +137,10 @@ public partial class MainWindow : Window
     private void OnRemoveRule(object sender, RoutedEventArgs e) =>
         // 這一列會消失，由儲存選項接住焦點。
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => SaveRulesBox.Focus());
+
+    private void OnRemoveSavedRule(object sender, RoutedEventArgs e) =>
+        // 重新辨識後清單會更新，最後一條移除時整個區塊也會收起。
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () => DetectHostsBox.Focus());
 
     private static void Announce(UIElement element) =>
         UIElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);

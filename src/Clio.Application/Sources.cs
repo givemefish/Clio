@@ -28,7 +28,9 @@ public enum HostEvidence
 /// <param name="Site">站台。</param>
 /// <param name="Evidence">主機的判定依據。</param>
 /// <param name="HasConflict">已知同一依據對應多台主機。未手動指定時主機為 <see langword="null"/>。手動指定、清空或關閉自動辨識後仍保留此標記。</param>
-public sealed record SourceAttribution(string? Environment, string? Host, string? Site, HostEvidence Evidence, bool HasConflict = false)
+/// <param name="HasSiteConflict">檔案含有多個不同的 <c>s-sitename</c>。未手動指定時站台為 <see langword="null"/>。</param>
+public sealed record SourceAttribution(
+    string? Environment, string? Host, string? Site, HostEvidence Evidence, bool HasConflict = false, bool HasSiteConflict = false)
 {
     public static readonly SourceAttribution Unknown = new(null, null, null, HostEvidence.None);
 }
@@ -38,11 +40,20 @@ public sealed record SourceAttribution(string? Environment, string? Host, string
 /// <param name="Order">匯入順序，從 0 開始且不重複，也是同時刻請求與問題清單的排序鍵。</param>
 /// <param name="DisplayName">檔名。同組重名時由畫面附加來源序號。</param>
 /// <param name="FullPath">正規化的完整路徑，供開檔、去重與辨識資料夾使用。比對時不分大小寫。不寫入工作階段或診斷。</param>
-/// <param name="PreviewPath">只在匯入前的確認表格顯示的路徑，可為相對路徑。</param>
+/// <param name="PreviewPath">供確認表格與匯入後的變動提示顯示的路徑，可為相對路徑。</param>
 /// <param name="Attribution">目前的歸屬。</param>
 public sealed record LogSource(
     int Id, int Order, string DisplayName, string FullPath, string PreviewPath, SourceAttribution Attribution)
 {
+    /// <summary>匯入時是否以完整檔案核對主機。關閉自動辨識時為 <see langword="false"/>。</summary>
+    public bool DetectHost { get; init; } = true;
+
+    /// <summary>站台由使用者指定或清空，匯入時不以檔案內容取代。</summary>
+    public bool IsSiteManual { get; init; }
+
+    /// <summary>預覽範圍內唯一的 <c>s-ip</c>，可供建立 IP 對照。沒有或不只一個時為 <see langword="null"/>。</summary>
+    public string? ServerIp { get; init; }
+
     /// <summary>檔案所在的完整資料夾，是對應規則的識別。不同根目錄下的相同相對路徑不會混淆。</summary>
     public string Folder
     {
@@ -68,6 +79,13 @@ public enum SkipReason
     DirectoryLink,
     NotFound,
     AccessDenied,
+
+    /// <summary>檔案捷徑連結。實際檔案可直接選取。</summary>
+    FileLink,
+    FileInUse,
+
+    /// <summary>其他讀取錯誤。</summary>
+    Unreadable,
 }
 
 /// <summary>準備來源時略過的項目。</summary>
@@ -84,7 +102,14 @@ public sealed record SourceRequest(IReadOnlyList<string> Paths, bool Recursive =
 /// <param name="Skipped">略過的項目。</param>
 /// <param name="HasFolders">輸入是否包含資料夾。畫面據此決定是否提供遞迴選項。</param>
 public sealed record SourcePreparation(
-    IReadOnlyList<LogSource> Sources, IReadOnlyList<SkippedSource> Skipped, bool HasFolders);
+    IReadOnlyList<LogSource> Sources, IReadOnlyList<SkippedSource> Skipped, bool HasFolders)
+{
+    /// <summary>這次辨識採用的本機規則。</summary>
+    public SourceRules Rules { get; init; } = SourceRules.Empty;
+
+    /// <summary>無法讀取已儲存的規則，這次未套用。</summary>
+    public bool RulesUnavailable { get; init; }
+}
 
 /// <summary>把選檔、選資料夾與拖放得到的路徑整理成同一種來源清單。</summary>
 public interface ISourcePreparer

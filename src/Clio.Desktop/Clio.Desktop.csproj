@@ -13,7 +13,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../Clio.Presentation/Clio.Presentation.csproj" />
-    <ProjectReference Include="../Clio.Demo/Clio.Demo.csproj" />
+    <ProjectReference Include="../Clio.Import/Clio.Import.csproj" />
+    <ProjectReference Include="../Clio.Storage/Clio.Storage.csproj" />
   </ItemGroup>
 
 </Project>

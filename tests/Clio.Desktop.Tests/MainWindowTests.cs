@@ -3,7 +3,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Clio.Demo;
-using Clio.Desktop.Demo;
 using Clio.Presentation;
 
 namespace Clio.Desktop.Tests;
@@ -389,20 +388,6 @@ public partial class MainWindowTests
         {
             dictionaries[0] = normal;
         }
-    });
-
-    [Fact]
-    public Task Demo_picker_offers_every_scenario() => UiThread.Run(async () =>
-    {
-        var dialog = new DemoPickerWindow(folder: false);
-        dialog.Show();
-        await TestWindow.Idle();
-        var list = (ListBox)dialog.FindName("Scenarios");
-
-        Assert.Equal(Enum.GetValues<DemoScenario>().Length, list.Items.Count);
-        Assert.Equal(DemoScenario.Samples, dialog.Scenario);
-        Assert.Contains("示範資料", dialog.Title);
-        dialog.Close();
     });
 
     private static (string, string) Counts(TestWindow ui) =>

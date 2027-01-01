@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../Clio.Application/Clio.Application.csproj" />
+    <ProjectReference Include="../Clio.W3c/Clio.W3c.csproj" />
+    <InternalsVisibleTo Include="Clio.Import.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -7,6 +7,9 @@ public enum ShellPhase
     /// <summary>尚無結果，顯示拖放區。</summary>
     Empty,
 
+    /// <summary>正在列出檔案並辨識歸屬，可以取消。</summary>
+    Preparing,
+
     /// <summary>來源已整理，等待使用者確認。</summary>
     Prepared,
 
@@ -26,7 +29,15 @@ public enum NoticeKind
 }
 
 /// <summary>工具列下方的通知。</summary>
-public sealed record Notice(NoticeKind Kind, string Title, string Message, bool CanRetry = false);
+/// <param name="Kind">嚴重程度。</param>
+/// <param name="Title">標題。</param>
+/// <param name="Message">說明。</param>
+/// <param name="CanRetry">是否提供重試匯入。</param>
+/// <param name="Details">需要逐項核對的內容。</param>
+public sealed record Notice(NoticeKind Kind, string Title, string Message, bool CanRetry = false, IReadOnlyList<string>? Details = null)
+{
+    public bool HasDetails => Details is { Count: > 0 };
+}
 
 /// <summary>選擇檔案或資料夾。實作只負責對話框。</summary>
 public interface ISourcePicker
@@ -46,9 +57,15 @@ public sealed class ShellViewModel : ObservableObject
     private readonly IImportService _importer;
     private readonly ILogQueryService _queries;
     private readonly TimeZoneInfo _zone;
+    private readonly ISessionStore? _sessions;
+    private readonly ISourceRuleStore? _rules;
 
     private bool _isSelecting;
+    private CancellationTokenSource? _prepareCancellation;
     private CancellationTokenSource? _importCancellation;
+    private Task _import = Task.CompletedTask;
+    private bool _isShuttingDown;
+    private SessionId? _session;
     private ImportRequest? _lastRequest;
     private ShellPhase _phase;
     private Notice? _notice;
@@ -56,9 +73,22 @@ public sealed class ShellViewModel : ObservableObject
     private ImportProgress _progress = new("", 0, 0, 0, 0);
     private ExplorerViewModel? _explorer;
 
+    /// <summary>準備時間超過此值才切換到等待畫面，避免畫面閃動。</summary>
+    private static readonly TimeSpan PreparingDelay = TimeSpan.FromMilliseconds(200);
+
+    /// <param name="picker">選檔對話框。</param>
+    /// <param name="preparer">整理來源。</param>
+    /// <param name="importer">匯入。</param>
+    /// <param name="queries">查詢已發布的結果。</param>
+    /// <param name="zone">顯示時區，預設為本機時區。</param>
+    /// <param name="sessions">釋放被取代的工作階段。結果不需要釋放時可省略。</param>
+    /// <param name="rules">移除已儲存的規則。沒有規則功能時可省略。</param>
     public ShellViewModel(
-        ISourcePicker picker, ISourcePreparer preparer, IImportService importer, ILogQueryService queries, TimeZoneInfo? zone = null)
+        ISourcePicker picker, ISourcePreparer preparer, IImportService importer, ILogQueryService queries, TimeZoneInfo? zone = null,
+        ISessionStore? sessions = null, ISourceRuleStore? rules = null)
     {
+        _sessions = sessions;
+        _rules = rules;
         _picker = picker;
         _preparer = preparer;
         _importer = importer;
@@ -67,11 +97,11 @@ public sealed class ShellViewModel : ObservableObject
 
         OpenFilesCommand = new(() => _ = SelectAsync(_picker.PickFilesAsync), () => CanOpen);
         OpenFolderCommand = new(() => _ = SelectAsync(_picker.PickFolderAsync), () => CanOpen);
-        StartImportCommand = new(() => _ = ImportAsync(_preparation!.CreateRequest()),
+        StartImportCommand = new(() => Import(_preparation!.CreateRequest()),
             () => _phase == ShellPhase.Prepared && CanOpen && _preparation is { CanStart: true });
-        BackCommand = new(() => Phase = RestingPhase, () => _phase == ShellPhase.Prepared);
-        CancelImportCommand = new(CancelImport, () => _phase == ShellPhase.Importing);
-        RetryImportCommand = new(() => _ = ImportAsync(_lastRequest!), () => CanOpen && _notice is { CanRetry: true });
+        BackCommand = new(GoBack, () => _phase == ShellPhase.Prepared);
+        CancelImportCommand = new(Cancel, () => _phase is ShellPhase.Importing or ShellPhase.Preparing);
+        RetryImportCommand = new(() => Import(_lastRequest!), () => CanOpen && _notice is { CanRetry: true });
         DismissNoticeCommand = new(() => Notice = null);
     }
 
@@ -82,7 +112,8 @@ public sealed class ShellViewModel : ObservableObject
         {
             if (Set(ref _phase, value))
             {
-                Raise(nameof(IsEmpty), nameof(IsPrepared), nameof(IsBusy), nameof(IsResults), nameof(BusyTitle));
+                Raise(nameof(IsEmpty), nameof(IsPrepared), nameof(IsBusy), nameof(IsResults), nameof(IsPreparing),
+                    nameof(BusyTitle), nameof(ProgressText), nameof(CancelText));
                 RefreshCommands();
             }
         }
@@ -92,13 +123,15 @@ public sealed class ShellViewModel : ObservableObject
 
     public bool IsPrepared => _phase == ShellPhase.Prepared;
 
-    /// <summary>匯入中或取消中。</summary>
-    public bool IsBusy => _phase is ShellPhase.Importing or ShellPhase.Canceling;
+    public bool IsPreparing => _phase == ShellPhase.Preparing;
+
+    /// <summary>辨識中、匯入中或取消中。</summary>
+    public bool IsBusy => _phase is ShellPhase.Preparing or ShellPhase.Importing or ShellPhase.Canceling;
 
     public bool IsResults => _phase == ShellPhase.Results;
 
     /// <summary>可以開檔或接受拖放。</summary>
-    public bool CanOpen => !_isSelecting && !IsBusy;
+    public bool CanOpen => !_isSelecting && !IsBusy && !_isShuttingDown;
 
     public Notice? Notice
     {
@@ -128,10 +161,14 @@ public sealed class ShellViewModel : ObservableObject
 
     public string BusyTitle => _phase == ShellPhase.Canceling
         ? "正在取消"
+        : IsPreparing ? "正在檢查檔案"
         : _progress.CurrentFile.Length == 0 ? "正在匯入" : $"正在匯入 {_progress.CurrentFile}";
 
-    public string ProgressText =>
-        $"已完成 {_progress.CompletedFiles} / {_progress.TotalFiles} 個檔案，已處理 {DisplayText.Grouped(_progress.RequestCount)} 筆請求、{DisplayText.Grouped(_progress.IssueCount)} 筆解析問題";
+    public string CancelText => IsPreparing ? "取消" : "取消匯入";
+
+    public string ProgressText => IsPreparing
+        ? "正在列出檔案，並從檔案開頭辨識主機與站台。"
+        : $"已完成 {_progress.CompletedFiles} / {_progress.TotalFiles} 個檔案，已處理 {DisplayText.Grouped(_progress.RequestCount)} 筆請求、{DisplayText.Grouped(_progress.IssueCount)} 筆解析問題";
 
     /// <summary>上一次成功的結果。匯入、取消與失敗都不會清除。</summary>
     public ExplorerViewModel? Explorer { get => _explorer; private set => Set(ref _explorer, value); }
@@ -163,6 +200,8 @@ public sealed class ShellViewModel : ObservableObject
         }
 
         SetSelecting(true);
+        var previous = _phase;
+        using var cancellation = new CancellationTokenSource();
         try
         {
             var paths = await pick();
@@ -172,9 +211,18 @@ public sealed class ShellViewModel : ObservableObject
             }
 
             var request = new SourceRequest(paths);
-            var preparation = await _preparer.PrepareAsync(request, CancellationToken.None);
+            _prepareCancellation = cancellation;
+            // 網路路徑可能無法立即中止開檔。準備階段只讀取檔案，因此取消後不必等待。
+            var preparing = _preparer.PrepareAsync(request, cancellation.Token).WaitAsync(cancellation.Token);
+            if (!preparing.IsCompleted && await Task.WhenAny(preparing, Task.Delay(PreparingDelay)) != preparing)
+            {
+                Phase = ShellPhase.Preparing;
+            }
+
+            var preparation = await preparing;
             if (preparation.Sources.Count == 0)
             {
+                Phase = previous;
                 var reasons = string.Join("、", preparation.Skipped.Take(3).Select(s => $"{s.DisplayName}（{DisplayText.Skip(s.Reason)}）"))
                     + (preparation.Skipped.Count > 3 ? $"等 {preparation.Skipped.Count} 個項目" : "");
                 Notice = new(NoticeKind.Warning, "沒有可匯入的檔案",
@@ -183,17 +231,30 @@ public sealed class ShellViewModel : ObservableObject
             }
 
             Notice = null;
-            Preparation = new(_preparer, request, preparation, _explorer is not null, () => StartImportCommand.Refresh());
+            _preparation?.Cancel();
+            Preparation = new(_preparer, request, preparation, _explorer is not null, () => StartImportCommand.Refresh(), _rules);
             Phase = ShellPhase.Prepared;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            Phase = previous;
         }
         catch (Exception)
         {
+            Phase = previous;
             Notice = new(NoticeKind.Error, "無法準備檔案", "請重新選擇檔案或資料夾。");
         }
         finally
         {
+            _prepareCancellation = null;
             SetSelecting(false);
         }
+    }
+
+    private void Import(ImportRequest request)
+    {
+        _preparation?.Cancel();
+        _import = ImportAsync(request);
     }
 
     private async Task ImportAsync(ImportRequest request)
@@ -228,11 +289,15 @@ public sealed class ShellViewModel : ObservableObject
         }
 
         _importCancellation = null;
+        SessionId? replaced = null;
         switch (outcome)
         {
             case ImportOutcome.Completed completed:
                 _explorer?.Deactivate();
                 Explorer = new(_queries, completed.Session, _zone);
+                replaced = _session;
+                _session = completed.Session.Id;
+                Notice = Describe(request, completed);
                 break;
             case ImportOutcome.Canceled:
                 Notice = new(NoticeKind.Information, "匯入已取消", "本次資料已捨棄。" + KeptText);
@@ -246,12 +311,92 @@ public sealed class ShellViewModel : ObservableObject
         }
 
         Phase = RestingPhase;
+        await ReleaseAsync(replaced);
+    }
+
+    /// <summary>釋放被取代的結果，並提示無法刪除的暫存。查詢在此之前已經失效。</summary>
+    private async Task ReleaseAsync(SessionId? replaced)
+    {
+        if (_sessions is null)
+        {
+            return;
+        }
+
+        if (replaced is { } session)
+        {
+            await _sessions.ReleaseAsync(session);
+        }
+
+        if (_sessions.UncleanedDirectories is { Count: > 0 } directories && !_isShuttingDown)
+        {
+            const string text = "部分暫存資料夾無法刪除，下次匯入或關閉程式時會再試。";
+            Notice = _notice is { } notice
+                ? notice with { Message = notice.Message + text, Details = [.. notice.Details ?? [], .. directories] }
+                : new(NoticeKind.Warning, "暫存未清除", text, Details: directories);
+        }
+    }
+
+    /// <summary>發布摘要中需要使用者留意的部分，沒有時為 <see langword="null"/>。</summary>
+    private static Notice? Describe(ImportRequest request, ImportOutcome.Completed completed)
+    {
+        var changed = completed.ChangedSources;
+        if (changed.Count == 0 && !completed.RulesNotSaved)
+        {
+            return null;
+        }
+
+        var before = request.Sources.ToDictionary(s => s.Id);
+        var after = completed.Session.Sources.ToDictionary(s => s.SourceId, s => s.Attribution);
+        return new(
+            NoticeKind.Warning,
+            "匯入完成，有項目需要確認",
+            (changed.Count > 0 ? $"讀完整個檔案後，{changed.Count} 個來源的歸屬與確認時不同。" : "")
+                + (completed.RulesNotSaved ? "對應規則未能儲存，匯入結果不受影響。" : ""),
+            Details: [.. changed.Select(id => $"{before[id].PreviewPath}：{DisplayText.Change(before[id].Attribution, after[id])}")]);
+    }
+
+    /// <summary>
+    /// 關閉程式前呼叫。取消進行中的工作，等待資源釋放後清除所有暫存。
+    /// </summary>
+    /// <returns>仍無法刪除的暫存資料夾。</returns>
+    public async Task<IReadOnlyList<string>> ShutDownAsync()
+    {
+        _isShuttingDown = true;
+        RefreshCommands();
+        _prepareCancellation?.Cancel();
+        _preparation?.Cancel();
+        if (_phase == ShellPhase.Importing)
+        {
+            Cancel();
+        }
+
+        await _import;
+        _explorer?.Deactivate();
+        if (_sessions is null)
+        {
+            return [];
+        }
+
+        await _sessions.DisposeAsync();
+        return _sessions.UncleanedDirectories;
     }
 
     private string KeptText => _explorer is null ? "" : "目前顯示上次的結果。";
 
-    private void CancelImport()
+    private void GoBack()
     {
+        _preparation?.Cancel();
+        Phase = RestingPhase;
+    }
+
+    private void Cancel()
+    {
+        if (_phase == ShellPhase.Preparing)
+        {
+            _prepareCancellation?.Cancel();
+            return;
+        }
+
         Phase = ShellPhase.Canceling;
         _importCancellation?.Cancel();
     }

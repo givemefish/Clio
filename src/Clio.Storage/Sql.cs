@@ -18,6 +18,7 @@ internal static class Sql
             site VARCHAR,
             host_evidence INTEGER NOT NULL,
             has_conflict BOOLEAN NOT NULL,
+            has_site_conflict BOOLEAN NOT NULL,
             request_count BIGINT NOT NULL,
             issue_count BIGINT NOT NULL
         );
@@ -47,6 +48,8 @@ internal static class Sql
         );
         """;
 
+    public const string SkipCheckpoint = "PRAGMA disable_checkpoint_on_shutdown";
+
     public const string CountBySource = """
         SELECT source_id, sum(requests)::BIGINT, sum(issues)::BIGINT
         FROM (
@@ -71,7 +74,8 @@ internal static class Sql
         """;
 
     public const string SelectSources = """
-        SELECT source_id, display_name, environment, host, site, host_evidence, has_conflict, request_count, issue_count
+        SELECT source_id, display_name, environment, host, site, host_evidence, has_conflict, has_site_conflict,
+               request_count, issue_count
         FROM sources
         ORDER BY source_order
         """;
