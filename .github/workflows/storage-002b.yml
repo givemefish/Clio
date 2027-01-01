@@ -1,0 +1,31 @@
+name: Clio 002B Windows verification
+on:
+  push:
+    paths-ignore: [docs/**]
+    branches: [claude/project-thread-r6yt77]
+permissions:
+  contents: read
+concurrency:
+  group: storage-002b
+  cancel-in-progress: true
+jobs:
+  storage:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: |
+          $sdk = dotnet --list-sdks | Where-Object { $_ -match '^10\.0\.\d+ ' } | Select-Object -Last 1
+          if (!$sdk) { throw 'No .NET 10 SDK' }
+          @{ sdk = @{version = $sdk.Split(' ')[0]} } | ConvertTo-Json | Set-Content global.json
+          dotnet --version
+          dotnet build Clio.slnx -c Release
+      - name: Tests without outbound network
+        shell: pwsh
+        run: |
+          Set-NetFirewallProfile -All -Enabled True
+          New-NetFirewallRule -DisplayName clio-offline -Direction Outbound -Program (Get-Command dotnet).Source -Action Block | Out-Null
+          New-NetFirewallRule -DisplayName clio-offline-host -Direction Outbound -Program "$pwd\tests\Clio.Storage.Tests\bin\Release\net10.0\testhost.exe" -Action Block | Out-Null
+          dotnet test tests/Clio.Storage.Tests -c Release --no-build --logger "console;verbosity=normal"

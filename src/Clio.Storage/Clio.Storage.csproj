@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="DuckDB.NET.Data.Full" Version="2.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Clio.Application/Clio.Application.csproj" />
+    <InternalsVisibleTo Include="Clio.Storage.Tests" />
+  </ItemGroup>
+
+</Project>
