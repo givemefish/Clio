@@ -1,0 +1,19 @@
+using Clio.Application;
+namespace Clio.Storage.Tests;
+public sealed class PrecisionProbe : StoreFixture
+{
+    [Fact]
+    public async Task AdjacentTicksKeepChronologicalOrder()
+    {
+        var files = SampleData.AB();
+        var time = new DateTimeOffset(2026, 8, 1, 14, 0, 0, TimeSpan.Zero);
+        var first = files[0].Requests[0];
+        var second = files[1].Requests[0];
+        files[0] = files[0] with { Requests = [first with { Summary = first.Summary with { TimeUtc = time.AddTicks(2) } }] };
+        files[1] = files[1] with { Requests = [second with { Summary = second.Summary with { TimeUtc = time.AddTicks(1) } }] };
+        var session = await ImportAsync(files);
+        var rows = (await RequestsAsync(session, SourceScope.All)).Items;
+        Assert.Equal(new[] { 2, 1 }, rows.Select(row => row.Key.SourceId));
+        Assert.Equal(time.AddTicks(1), rows[0].TimeUtc);
+    }
+}
