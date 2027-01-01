@@ -8,24 +8,9 @@ namespace Clio.Import.Tests;
 /// <summary>每個測試各有自己的來源資料夾、暫存與規則檔，全部使用合成資料。</summary>
 public abstract class ImportFixture : IAsyncLifetime
 {
-    /// <summary>docs/tasks/001-w3c-parser.md 的 A.log。</summary>
-    protected const string A = """
-        #Version: 1.0
-        #Fields: date time cs-uri-stem sc-status time-taken sc-bytes
-        2026-08-01 14:00:00 /orders 200 0 4294967296
-        #Fields: sc-status cs-uri-stem time-taken x-trace
-        503 /orders - t-7
-        500 /broken
-        200 /health 8 t-9
-        """;
+    protected const string A = SampleLogs.A;
 
-    /// <summary>docs/tasks/001-w3c-parser.md 的 B.log。</summary>
-    protected const string B = """
-        404 /orphan 1 t-0
-        #Fields: cs-uri-stem sc-status time-taken
-        /cart 500 bad
-        /cart 500 12
-        """;
+    protected const string B = SampleLogs.B;
 
     protected string Root { get; } = Path.Combine(Path.GetTempPath(), $"clio 匯入's {Guid.NewGuid():N}");
 

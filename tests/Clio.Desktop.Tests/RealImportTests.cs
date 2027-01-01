@@ -10,7 +10,7 @@ using Clio.Storage;
 namespace Clio.Desktop.Tests;
 
 /// <summary>002C：主視窗接上真實的檔案匯入與 DuckDB。</summary>
-public sealed class RealImportTests : IDisposable
+public sealed partial class RealImportTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"clio 視窗 {Guid.NewGuid():N}");
 

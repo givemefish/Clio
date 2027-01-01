@@ -15,7 +15,7 @@ Clio 是一套用於排查網站問題的 IIS Log 圖形化分析工具。使用
 
 ## 第一版里程碑與目前進度
 
-**002D 已驗收通過，下一步為 002E。** 001、002A、002B、002C 已合併。整體驗收使用包含 PR #8 的版本。
+**目前進度為 002E 驗收。** 001、002A、002B、002C、002D 已驗收並合併。002E 以實際檔案完成來源回查、遮罩與 Windows 全流程。
 
 | 里程碑 | 驗收成果 | 進度 |
 | --- | --- | --- |
@@ -23,8 +23,8 @@ Clio 是一套用於排查網站問題的 IIS Log 圖形化分析工具。使用
 | [002A WPF 與多主機介面](docs/tasks/002a-shell.md) | 來源確認、多選篩選、請求與解析問題、明細回查 | 已通過並合併 |
 | [002B DuckDB 儲存與查詢](docs/tasks/002b-storage.md) | 批次寫入、跨來源時間排序、兩類計數及分頁 | 已通過並合併 |
 | [002C 實際匯入與取消](docs/tasks/002c-import.md) | 串接解析與儲存，驗證主機辨識、取消和失敗時保留上次結果 | 已通過並合併 |
-| [002D 請求與問題清單](docs/tasks/002d-explorer.md) | 資料庫分頁、來源篩選、時區切換與過期回應防護 | PR #8 通過 |
-| [002E 明細與整體驗收](docs/tasks/002e-details.md) | 來源與行號回查、欄位遮罩及 Windows 全流程 | 下一項 |
+| [002D 請求與問題清單](docs/tasks/002d-explorer.md) | 資料庫分頁、來源篩選、時區切換與過期回應防護 | 已通過並合併 |
+| [002E 明細與整體驗收](docs/tasks/002e-details.md) | 來源與行號回查、欄位遮罩及 Windows 全流程 | PR #14 待複驗 |
 | 003 趨勢與統計 | 選取時段，按主機、站台、URL 和狀態篩選，核對錯誤率、P95 與流量 | 已規劃 |
 | 004 來源、裝置與代理 | 判讀可信代理鏈、來源、裝置與離線地理位置 | 已規劃 |
 | 005 匯出 | 預覽遮罩，驗證 CSV、Excel 與 JSON | 已規劃 |
@@ -43,7 +43,9 @@ Clio 是一套用於排查網站問題的 IIS Log 圖形化分析工具。使用
 | [#5](https://github.com/givemefish/Clio/pull/5) | 002B 儲存與查詢 | 複驗通過、已合併 · [報告](docs/reviews/002b-pr-5-retest.md) |
 | [#6](https://github.com/givemefish/Clio/pull/6) | 協作與 Actions 指引 | 文件已合併 · [交接指引](docs/guides/acceptance-handoff.md) |
 | [#7](https://github.com/givemefish/Clio/pull/7) | 002C 實際匯入與取消 | 複驗通過、已合併 · [報告](https://github.com/givemefish/Clio/blob/480130f6de4a6468ab45d404b7e75b1c121f6541/docs/reviews/002c-pr-7-retest.md) |
-| [#8](https://github.com/givemefish/Clio/pull/8) | 002D 請求與問題清單 | 通過 · [報告](docs/reviews/002d-pr-8.md) |
+| [#8](https://github.com/givemefish/Clio/pull/8) | 002D 請求與問題清單 | 通過、已合併 · [報告](docs/reviews/002d-pr-8.md) |
+| [#12](https://github.com/givemefish/Clio/pull/12) | 已儲存的站台規則 | 通過、已合併 · [報告](https://github.com/givemefish/Clio/blob/3a555525fb0fc508129635a39bfad084a05959d5/docs/reviews/002c-site-rule-pr-12.md) |
+| [#14](https://github.com/givemefish/Clio/pull/14) | 002E 明細與整體驗收 | R1 已修正、待複驗 · [交付說明](docs/deliveries/002e/README.md) |
 
 ## 已確認的需求
 
