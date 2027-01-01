@@ -146,7 +146,7 @@
                                                     </ItemsControl.ItemsPanel>
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <Button Command="{Binding RemoveCommand}" Click="OnFilterClick" Padding="8,3" Margin="3" MaxWidth="340"
+                                                            <Button TabIndex="1" Command="{Binding RemoveCommand}" Click="OnFilterClick" Padding="8,3" Margin="3" MaxWidth="340"
                                                                     Background="{DynamicResource Selection}" Foreground="{DynamicResource SelectionText}"
                                                                     AutomationProperties.Name="{Binding RemoveText}" ToolTip="{Binding RemoveText}">
                                                                 <DockPanel>
