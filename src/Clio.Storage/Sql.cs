@@ -48,6 +48,8 @@ internal static class Sql
         );
         """;
 
+    public const string SkipCheckpoint = "PRAGMA disable_checkpoint_on_shutdown";
+
     public const string CountBySource = """
         SELECT source_id, sum(requests)::BIGINT, sum(issues)::BIGINT
         FROM (

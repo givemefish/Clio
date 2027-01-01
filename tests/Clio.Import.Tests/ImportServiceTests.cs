@@ -247,8 +247,8 @@ public sealed class ImportServiceTests : ImportFixture
         Assert.Equal(7, details[0].Fields.Count(f => f.Name is not "s-ip" && f.Value is null));
         Assert.Equal("-", details[1].Fields.Single(f => f.Name == "cs(Cookie)").Value);
 
-        // 暫存檔案本身也不含敏感值。
-        foreach (var file in Directory.GetFiles(Sessions, "*", SearchOption.AllDirectories))
+        // 暫存檔案本身也不含敏感值。DuckDB 在 Windows 會獨占鎖定檔案，只能在其他系統讀取。
+        foreach (var file in OperatingSystem.IsWindows() ? [] : Directory.GetFiles(Sessions, "*", SearchOption.AllDirectories))
         {
             await using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var copy = new MemoryStream();

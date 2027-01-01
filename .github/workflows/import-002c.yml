@@ -60,9 +60,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item docs/deliveries/002c -ItemType Directory -Force | Out-Null
-          Copy-Item screenshots/c*.png docs/deliveries/002c -Force
+          Copy-Item screenshots/c[0-9]-*.png docs/deliveries/002c -Force
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add docs/deliveries/002c
-          git commit -m 'docs: 002C 截圖'
+          git commit -m 'docs: 更新 002C 截圖'
           git push
