@@ -79,7 +79,7 @@ public abstract record ImportOutcome
     /// <summary>全部寫入並發布。</summary>
     public sealed record Completed(SessionSummary Session) : ImportOutcome
     {
-        /// <summary>主機、站台或衝突標記與使用者確認時不同的來源 ID，依匯入順序排列。</summary>
+        /// <summary>主機、站台、衝突標記或站台是否套用規則與使用者確認時不同的來源 ID，依匯入順序排列。</summary>
         public IReadOnlyList<int> ChangedSources { get; init; } = [];
 
         /// <summary>規則未能儲存。匯入結果不受影響。</summary>

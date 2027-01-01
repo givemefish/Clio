@@ -40,6 +40,7 @@ public sealed class SourcePreparer(ISourceRuleStore rules) : ISourcePreparer
                     {
                         Attribution = AttributionResolver.Resolve(source, seen, savedRules),
                         ServerIp = seen.ServerIp.Single,
+                        SiteCandidates = AttributionResolver.Candidates(source, seen, savedRules),
                     };
                 }
                 catch (Exception exception) when (FileErrors.IsFileError(exception))
