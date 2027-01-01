@@ -1,0 +1,337 @@
+using Clio.Application;
+
+namespace Clio.Presentation;
+
+public enum ExplorerTab
+{
+    Requests,
+    Issues,
+}
+
+/// <summary>來源選單的一項。<see cref="Id"/> 為 <see langword="null"/> 代表全部來源。</summary>
+public sealed record SourceOption(int? Id, string Name, long RequestCount, long IssueCount)
+{
+    public override string ToString() => Name;
+}
+
+/// <summary>一個工作階段的來源選擇、雙頁籤、分頁與明細。只保存目前一頁。</summary>
+public sealed class ExplorerViewModel : ObservableObject
+{
+    public const int PageSize = 200;
+
+    private readonly ILogQueryService _queries;
+    private readonly SessionSummary _session;
+    private readonly TimeZoneInfo _zone;
+    private readonly Dictionary<int, string> _sourceNames;
+
+    private CancellationTokenSource _pageCancellation = new();
+    private CancellationTokenSource _detailCancellation = new();
+    private SourceOption _selectedSource;
+    private ExplorerTab _tab;
+    private int _pageNumber = 1;
+    private bool _isLoading;
+    private bool _loadFailed;
+    private IReadOnlyList<RequestRowViewModel> _requests = [];
+    private IReadOnlyList<IssueRowViewModel> _issues = [];
+    private RowViewModel? _selectedRow;
+    private DetailViewModel? _detail;
+
+    internal ExplorerViewModel(ILogQueryService queries, SessionSummary session, TimeZoneInfo zone)
+    {
+        _queries = queries;
+        _session = session;
+        _zone = zone;
+        _sourceNames = session.Sources.ToDictionary(s => s.SourceId, s => s.DisplayName);
+        Sources =
+        [
+            new(null, "全部來源", session.Sources.Sum(s => s.RequestCount), session.Sources.Sum(s => s.IssueCount)),
+            .. session.Sources.Select(s => new SourceOption(s.SourceId, s.DisplayName, s.RequestCount, s.IssueCount)),
+        ];
+        _selectedSource = Sources[0];
+        _tab = RequestCount == 0 && IssueCount > 0 ? ExplorerTab.Issues : ExplorerTab.Requests;
+
+        PreviousPageCommand = new(() => GoToPage(_pageNumber - 1), () => _pageNumber > 1);
+        NextPageCommand = new(() => GoToPage(_pageNumber + 1), () => _pageNumber < PageCount);
+        RetryPageCommand = new(() => _ = LoadPageAsync(), () => _loadFailed);
+        OpenDetailCommand = new(OpenDetail, () => _selectedRow is not null);
+        CloseDetailCommand = new(CloseDetail, () => _detail is not null);
+        RetryDetailCommand = new(OpenDetail, () => _selectedRow is not null);
+
+        if (!IsSessionEmpty)
+        {
+            _ = LoadPageAsync();
+        }
+    }
+
+    public IReadOnlyList<SourceOption> Sources { get; }
+
+    public string ImportedText => $"已匯入 {_session.Sources.Count} 個檔案";
+
+    /// <summary>整批沒有請求也沒有問題。</summary>
+    public bool IsSessionEmpty => Sources[0] is { RequestCount: 0, IssueCount: 0 };
+
+    public SourceOption SelectedSource
+    {
+        get => _selectedSource;
+        set
+        {
+            // ComboBox 重建項目時可能暫時寫入 null。
+            if (value is not null && Set(ref _selectedSource, value))
+            {
+                Raise(nameof(RequestCount), nameof(IssueCount));
+                GoToPage(1);
+            }
+        }
+    }
+
+    public ExplorerTab Tab
+    {
+        get => _tab;
+        set
+        {
+            if (Set(ref _tab, value))
+            {
+                Raise(nameof(TabIndex));
+                GoToPage(1);
+            }
+        }
+    }
+
+    public int TabIndex
+    {
+        get => (int)_tab;
+        set
+        {
+            if (value >= 0)
+            {
+                Tab = (ExplorerTab)value;
+            }
+        }
+    }
+
+    public long RequestCount => _selectedSource.RequestCount;
+
+    public long IssueCount => _selectedSource.IssueCount;
+
+    public IReadOnlyList<RequestRowViewModel> Requests { get => _requests; private set => Set(ref _requests, value); }
+
+    public IReadOnlyList<IssueRowViewModel> Issues { get => _issues; private set => Set(ref _issues, value); }
+
+    public bool IsLoading { get => _isLoading; private set => Set(ref _isLoading, value); }
+
+    public bool LoadFailed { get => _loadFailed; private set => Set(ref _loadFailed, value); }
+
+    public bool IsPageEmpty => !_isLoading && !_loadFailed && Total == 0;
+
+    public string EmptyText => _tab == ExplorerTab.Requests ? "這個範圍沒有請求" : "這個範圍沒有解析問題";
+
+    public int PageNumber => _pageNumber;
+
+    public string PageText => $"{(Total == 0 ? 0 : _pageNumber)} / {PageCount}";
+
+    public string RangeText => Total == 0
+        ? "0 筆"
+        : $"{DisplayText.Grouped((_pageNumber - 1L) * PageSize + 1)}–{DisplayText.Grouped(Math.Min((long)_pageNumber * PageSize, Total))} / {DisplayText.Grouped(Total)} 筆";
+
+    public RequestRowViewModel? SelectedRequest
+    {
+        get => _selectedRow as RequestRowViewModel;
+        set
+        {
+            if (_tab == ExplorerTab.Requests)
+            {
+                Select(value);
+            }
+        }
+    }
+
+    public IssueRowViewModel? SelectedIssue
+    {
+        get => _selectedRow as IssueRowViewModel;
+        set
+        {
+            if (_tab == ExplorerTab.Issues)
+            {
+                Select(value);
+            }
+        }
+    }
+
+    /// <summary>開啟中的明細，關閉時為 <see langword="null"/>。</summary>
+    public DetailViewModel? Detail
+    {
+        get => _detail;
+        private set
+        {
+            if (Set(ref _detail, value))
+            {
+                CloseDetailCommand.Refresh();
+            }
+        }
+    }
+
+    public RelayCommand PreviousPageCommand { get; }
+
+    public RelayCommand NextPageCommand { get; }
+
+    public RelayCommand RetryPageCommand { get; }
+
+    public RelayCommand OpenDetailCommand { get; }
+
+    public RelayCommand CloseDetailCommand { get; }
+
+    public RelayCommand RetryDetailCommand { get; }
+
+    private long Total => _tab == ExplorerTab.Requests ? RequestCount : IssueCount;
+
+    private long PageCount => (Total + PageSize - 1) / PageSize;
+
+    /// <summary>被新的工作階段取代時呼叫。之後回來的查詢結果都會捨棄。</summary>
+    internal void Deactivate()
+    {
+        CloseDetail();
+        Restart(ref _pageCancellation);
+    }
+
+    private static CancellationTokenSource Restart(ref CancellationTokenSource current)
+    {
+        current.Cancel();
+        return current = new();
+    }
+
+    private void GoToPage(int number)
+    {
+        _pageNumber = number;
+        _ = LoadPageAsync();
+    }
+
+    private async Task LoadPageAsync()
+    {
+        // 權杖來源同時代表「目前這次查詢」。較早的查詢即使不理會取消，也無法寫入畫面。
+        var current = Restart(ref _pageCancellation);
+        Select(null);
+        Requests = [];
+        Issues = [];
+        LoadFailed = false;
+        IsLoading = true;
+        RaisePageState();
+
+        try
+        {
+            var query = new PageQuery(_session.Id, _selectedSource.Id, _pageNumber, PageSize);
+            if (_tab == ExplorerTab.Requests)
+            {
+                var page = await _queries.GetRequestsAsync(query, current.Token);
+                if (current == _pageCancellation)
+                {
+                    Requests = [.. page.Items.Select(r => new RequestRowViewModel(r, NameOf(r.Key), _zone))];
+                }
+            }
+            else
+            {
+                var page = await _queries.GetIssuesAsync(query, current.Token);
+                if (current == _pageCancellation)
+                {
+                    Issues = [.. page.Items.Select(i => new IssueRowViewModel(i, NameOf(i.Key)))];
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // 例外訊息可能含路徑或 SQL，畫面只提供重試。
+            if (current == _pageCancellation)
+            {
+                LoadFailed = true;
+            }
+        }
+
+        if (current == _pageCancellation)
+        {
+            IsLoading = false;
+            RaisePageState();
+        }
+    }
+
+    private string NameOf(EntryKey key) => _sourceNames.GetValueOrDefault(key.SourceId, DisplayText.NotRecorded);
+
+    private void RaisePageState()
+    {
+        Raise(nameof(PageNumber), nameof(PageText), nameof(RangeText), nameof(IsPageEmpty), nameof(EmptyText));
+        PreviousPageCommand.Refresh();
+        NextPageCommand.Refresh();
+        RetryPageCommand.Refresh();
+    }
+
+    private void Select(RowViewModel? row)
+    {
+        if (ReferenceEquals(row, _selectedRow))
+        {
+            return;
+        }
+
+        _selectedRow = row;
+        Raise(nameof(SelectedRequest), nameof(SelectedIssue));
+        OpenDetailCommand.Refresh();
+        RetryDetailCommand.Refresh();
+
+        if (row is null)
+        {
+            CloseDetail();
+        }
+        else if (_detail is not null)
+        {
+            // 明細開啟時，上下移動會直接更新明細。
+            OpenDetail();
+        }
+    }
+
+    private void CloseDetail()
+    {
+        Restart(ref _detailCancellation);
+        Detail = null;
+    }
+
+    private void OpenDetail()
+    {
+        if (_selectedRow is null || (_detail is { CanRetry: false } && _detail.Row == _selectedRow))
+        {
+            return;
+        }
+
+        var current = Restart(ref _detailCancellation);
+        var detail = new DetailViewModel(_selectedRow);
+        Detail = detail;
+        if (_selectedRow is RequestRowViewModel request)
+        {
+            _ = LoadDetailAsync(detail, request, current);
+        }
+    }
+
+    private async Task LoadDetailAsync(DetailViewModel detail, RequestRowViewModel row, CancellationTokenSource current)
+    {
+        try
+        {
+            var result = await _queries.GetRequestDetailAsync(row.Key, current.Token);
+            if (current != _detailCancellation)
+            {
+                return;
+            }
+
+            if (result is null)
+            {
+                detail.Fail("找不到這筆資料。", canRetry: false);
+            }
+            else
+            {
+                detail.Show(new(result, row, _zone));
+            }
+        }
+        catch (Exception)
+        {
+            if (current == _detailCancellation)
+            {
+                detail.Fail("無法載入明細。", canRetry: true);
+            }
+        }
+    }
+}

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <!-- 讓非 Windows 的環境也能編譯，執行仍需 Windows。 -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>Clio</AssemblyName>
+    <RootNamespace>Clio.Desktop</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Clio.Presentation/Clio.Presentation.csproj" />
+    <ProjectReference Include="../Clio.Demo/Clio.Demo.csproj" />
+  </ItemGroup>
+
+</Project>

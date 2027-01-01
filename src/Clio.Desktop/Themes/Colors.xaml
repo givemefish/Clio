@@ -1,0 +1,31 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="Toolbar" Color="#12243E" />
+    <SolidColorBrush x:Key="ToolbarText" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ToolbarMuted" Color="#C1D0E4" />
+    <SolidColorBrush x:Key="ToolbarBorder" Color="#627590" />
+    <SolidColorBrush x:Key="ToolbarHover" Color="#314E72" />
+    <SolidColorBrush x:Key="Page" Color="#F6F8FB" />
+    <SolidColorBrush x:Key="Surface" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="SurfaceAlt" Color="#F4F7FA" />
+    <SolidColorBrush x:Key="Border" Color="#DBE2EB" />
+    <SolidColorBrush x:Key="ControlBorder" Color="#8592A3" />
+    <SolidColorBrush x:Key="Text" Color="#18263A" />
+    <SolidColorBrush x:Key="Muted" Color="#536680" />
+    <SolidColorBrush x:Key="Accent" Color="#1654C9" />
+    <SolidColorBrush x:Key="AccentHover" Color="#113E9D" />
+    <SolidColorBrush x:Key="AccentText" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="Selection" Color="#E6F0FF" />
+    <SolidColorBrush x:Key="SelectionText" Color="#18263A" />
+    <SolidColorBrush x:Key="Hover" Color="#EEF4FC" />
+    <SolidColorBrush x:Key="Focus" Color="#118ACB" />
+    <SolidColorBrush x:Key="ToolbarFocus" Color="#8FD3FF" />
+    <SolidColorBrush x:Key="SuccessText" Color="#196653" />
+    <SolidColorBrush x:Key="SuccessFill" Color="#DCF4EC" />
+    <SolidColorBrush x:Key="WarningText" Color="#8B490C" />
+    <SolidColorBrush x:Key="WarningFill" Color="#FFF0D7" />
+    <SolidColorBrush x:Key="ErrorText" Color="#AA253A" />
+    <SolidColorBrush x:Key="ErrorFill" Color="#FFE5E9" />
+    <SolidColorBrush x:Key="NeutralText" Color="#455872" />
+    <SolidColorBrush x:Key="NeutralFill" Color="#EAF0F6" />
+</ResourceDictionary>

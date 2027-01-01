@@ -1,0 +1,13 @@
+<Application x:Class="Clio.Desktop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- 第一項是色彩，高對比模式時由 App 替換。 -->
+                <ResourceDictionary Source="/Clio;component/Themes/Colors.xaml" />
+                <ResourceDictionary Source="/Clio;component/Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

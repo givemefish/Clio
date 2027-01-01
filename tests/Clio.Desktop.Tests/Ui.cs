@@ -1,0 +1,177 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Clio.Demo;
+using Clio.Presentation;
+
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
+namespace Clio.Desktop.Tests;
+
+/// <summary>所有測試共用一個 WPF 執行緒與 Application。</summary>
+internal static class UiThread
+{
+    private static readonly Lazy<Dispatcher> Shared = new(() =>
+    {
+        var ready = new TaskCompletionSource<Dispatcher>();
+        var thread = new Thread(() =>
+        {
+            var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            app.InitializeComponent();
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            ready.SetResult(Dispatcher.CurrentDispatcher);
+            Dispatcher.Run();
+        })
+        {
+            IsBackground = true,
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return ready.Task.GetAwaiter().GetResult();
+    });
+
+    public static Task Run(Func<Task> test) => Shared.Value.InvokeAsync(test).Task.Unwrap();
+}
+
+internal sealed class FakePicker : ISourcePicker
+{
+    public IReadOnlyList<string> Next { get; set; } = [];
+
+    public int FileCalls { get; private set; }
+
+    public int FolderCalls { get; private set; }
+
+    public Task<IReadOnlyList<string>> PickFilesAsync()
+    {
+        FileCalls++;
+        return Task.FromResult(Next);
+    }
+
+    public Task<IReadOnlyList<string>> PickFolderAsync()
+    {
+        FolderCalls++;
+        return Task.FromResult(Next);
+    }
+}
+
+/// <summary>開啟真實的主視窗，以系統按鍵輸入操作。</summary>
+internal sealed class TestWindow : IDisposable
+{
+    public FakePicker Picker { get; } = new();
+
+    public ShellViewModel Shell { get; }
+
+    public MainWindow Window { get; }
+
+    public TestWindow(double width, double height, Func<TimeSpan, CancellationToken, Task>? delay = null)
+    {
+        var demo = new DemoBackend(delay ?? ((_, _) => Task.CompletedTask));
+        Shell = new(Picker, demo, demo, demo, TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8"));
+        Window = new(Shell) { Width = width, Height = height, WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0 };
+        Window.Show();
+        Window.Activate();
+        Native.SetForegroundWindow(new WindowInteropHelper(Window).Handle);
+    }
+
+    public T Find<T>(string name) where T : FrameworkElement =>
+        (T)(Window.FindName(name) ?? ((ExplorerView)Window.FindName("ExplorerView")).FindName(name)
+            ?? throw new InvalidOperationException(name));
+
+    public async Task Import(DemoScenario scenario)
+    {
+        await Open(scenario);
+        Shell.StartImportCommand.Execute();
+        await Idle();
+    }
+
+    public async Task Open(DemoScenario scenario)
+    {
+        Picker.Next = [DemoPath.Create(scenario)];
+        Shell.OpenFilesCommand.Execute();
+        await Idle();
+    }
+
+    public static async Task Idle() =>
+        await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+
+    public async Task Press(params Key[] keys)
+    {
+        // 只把按鍵送給自己的視窗。
+        Assert.True(Native.GetForegroundWindow() == new WindowInteropHelper(Window).Handle, "測試視窗不在前景，無法送出按鍵。");
+        foreach (var key in keys)
+        {
+            Native.Key(KeyInterop.VirtualKeyFromKey(key), down: true);
+        }
+
+        foreach (var key in keys.Reverse())
+        {
+            Native.Key(KeyInterop.VirtualKeyFromKey(key), down: false);
+        }
+
+        await Task.Delay(60);
+        await Idle();
+    }
+
+    public static string Focused => Keyboard.FocusedElement switch
+    {
+        ListViewItem { DataContext: RowViewModel row } => $"{row.Source}:{row.Line}",
+        TabItem tab => tab.IsSelected ? "SelectedTab" : "Tab",
+        FrameworkElement element => element.Name.Length > 0 ? element.Name : element.GetType().Name,
+        var other => other?.ToString() ?? "(none)",
+    };
+
+    /// <summary>以指定縮放輸出視窗內容。設定 CLIO_SCREENSHOTS 時才寫檔。</summary>
+    public void Capture(string name, double scale = 1)
+    {
+        if (Environment.GetEnvironmentVariable("CLIO_SCREENSHOTS") is not { Length: > 0 } folder)
+        {
+            return;
+        }
+
+        var content = (FrameworkElement)Window.Content;
+        var bitmap = new RenderTargetBitmap(
+            (int)Math.Ceiling(content.ActualWidth * scale), (int)Math.Ceiling(content.ActualHeight * scale),
+            96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        var background = new DrawingVisual();
+        using (var context = background.RenderOpen())
+        {
+            context.DrawRectangle(Window.Background, null, new Rect(0, 0, content.ActualWidth, content.ActualHeight));
+        }
+
+        bitmap.Render(background);
+        bitmap.Render(content);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        Directory.CreateDirectory(folder);
+        using var file = File.Create(Path.Combine(folder, name + ".png"));
+        encoder.Save(file);
+    }
+
+    public void Dispose() => Window.Close();
+}
+
+internal static class Native
+{
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetForegroundWindow(nint window);
+
+    [DllImport("user32.dll")]
+    public static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte key, byte scan, uint flags, nuint extra);
+
+    public static void Key(int virtualKey, bool down)
+    {
+        // 方向鍵等需要 KEYEVENTF_EXTENDEDKEY，否則會被視為數字鍵盤。
+        var extended = virtualKey is >= 0x21 and <= 0x28 ? 1u : 0u;
+        keybd_event((byte)virtualKey, 0, extended | (down ? 0u : 2u), 0);
+    }
+}

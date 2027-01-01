@@ -1,0 +1,44 @@
+name: Clio 002A Windows verification
+on:
+  push:
+    branches: [claude/project-thread-5vqd0f]
+permissions:
+  contents: read
+concurrency:
+  group: desktop-002a
+  cancel-in-progress: true
+jobs:
+  desktop:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select installed .NET 10 SDK
+        shell: pwsh
+        run: |
+          $sdk = dotnet --list-sdks | Where-Object { $_ -match '^10\.0\.\d+ ' } | Select-Object -Last 1
+          if (!$sdk) { throw 'No .NET 10 SDK' }
+          @{ sdk = @{version = $sdk.Split(' ')[0]} } | ConvertTo-Json | Set-Content global.json
+          dotnet --version
+      - name: Enlarge the desktop
+        shell: pwsh
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Tests
+        shell: pwsh
+        env:
+          CLIO_SCREENSHOTS: ${{ github.workspace }}\screenshots
+        run: |
+          dotnet build src/Clio.Desktop -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet test tests/Clio.Presentation.Tests -c Release
+          $first = $LASTEXITCODE
+          dotnet test tests/Clio.Desktop.Tests -c Release --blame-hang-timeout 90s
+          if ($first -or $LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
