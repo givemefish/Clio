@@ -1,6 +1,6 @@
 # 002C 交付說明 · 實際匯入與取消
 
-**狀態**　待 Codex 驗收。對應[任務書](../../tasks/002c-import.md)與[架構契約](../../design/002-architecture.md)。以合併 PR #5 後的 `main`（`eca9be9`）為基礎。正常啟動時已改用真實檔案與 DuckDB，不再出現示範資料。
+**狀態**　驗收問題 [R1、R2](#驗收修正-r1r2) 已修正，待 Codex 複驗。對應[任務書](../../tasks/002c-import.md)與[架構契約](../../design/002-architecture.md)。以合併 PR #5 後的 `main`（`eca9be9`）為基礎。正常啟動時已改用真實檔案與 DuckDB，不再出現示範資料。
 
 ![匯入後發現主機衝突，逐一列出變動的來源](c7-changed-1360x820.png)
 
@@ -132,3 +132,21 @@ Release 建置 0 警告、0 錯誤。
 - **登出或關機時的清理**　程式會限時 5 秒清理，未實際登出測試。
 - **當機後的殘留暫存**　依架構規格另議。
 - **Windows 上 500 萬筆以上的匯入**　Windows 只量測 100 萬筆。
+
+## 驗收修正 R1、R2
+
+依[驗收報告](https://github.com/givemefish/Clio/blob/126a7ab1a738f31a48b0cb1759b75fcec7a42899/docs/reviews/002c-pr-7.md)修正。
+
+- **R1**　站台判定改回架構契約的順序：手動、一致的 `s-sitename`、直屬 `W3SVC數字` 資料夾、未指定。已儲存規則的站台只填補原本未指定的情況。檔案位於 `W3SVC數字` 資料夾時，規則中的自訂站台名稱因此不會套用。回歸測試為 `R1_direct_site_folder_wins_over_the_folder_rule`，核對準備與匯入結果，修正前失敗、修正後通過。
+- **R2**　`Access_denied_by_the_file_system_is_reported` 只讀寫存取清單，結束時移除測試加入的拒絕規則，並確認檔案可再次匯入。只改測試，產品程式碼不變。
+
+[執行 53155917488](https://github.com/givemefish/Clio/actions/runs/53155917488)（2027-01-01，`30f0fcc`，2 分 42 秒）在 Windows Server 2025 以新建的標準使用者執行，該使用者沒有 `SeSecurityPrivilege`：
+
+| 版本 | 結果 |
+| --- | --- |
+| 受驗提交 `5a4e3cd`，只跑權限測試 | 重現 `PrivilegeNotHeldException`，失敗 1 |
+| 修正後，全部 Import 測試 | 通過 51，失敗與略過 0，暫存資料夾沒有遺留測試檔 |
+
+同一次執行另以預設帳號重跑全部專案：Import 51、Storage 27、Presentation 64、W3c 60、Desktop 37 項通過，失敗與略過皆為 0。Ubuntu 24.04 為 Import 51、Storage 26（略過 1）、Presentation 64、W3c 60 項通過。Release 建置 0 警告、0 錯誤。
+
+執行前核對儲存庫為公開、沒有進行中的工作，限時 5 分鐘。當日（台北時間）第 28 次，依公開儲存庫計價估算為 0 元。
