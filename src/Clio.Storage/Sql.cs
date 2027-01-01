@@ -5,6 +5,7 @@ internal static class Sql
 {
     /// <summary>
     /// 資料庫檔案本身界定工作階段，因此不存工作階段 ID。source_order 重複存放，排序時不需連結 sources。
+    /// time_utc_ticks 為 .NET 的 UTC ticks（100 奈秒），完整保留解析器接受的精度與年份。
     /// field_values 的 NULL 代表已遮罩。
     /// </summary>
     public const string CreateSchema = """
@@ -24,7 +25,7 @@ internal static class Sql
             source_id INTEGER NOT NULL,
             source_order INTEGER NOT NULL,
             line_number BIGINT NOT NULL,
-            time_utc TIMESTAMP,
+            time_utc_ticks BIGINT,
             method VARCHAR,
             uri_stem VARCHAR,
             status INTEGER,
@@ -76,7 +77,7 @@ internal static class Sql
         """;
 
     public const string SelectRequest = """
-        SELECT source_id, line_number, time_utc, method, uri_stem, status, time_taken_ms,
+        SELECT source_id, line_number, time_utc_ticks, method, uri_stem, status, time_taken_ms,
                sub_status, win32_status, client_ip, bytes_sent, bytes_received, field_names, field_values
         FROM requests
         WHERE source_id = $source AND line_number = $line
@@ -84,10 +85,10 @@ internal static class Sql
 
     /// <param name="sourceCount">要過濾的來源數，參數為 $s0、$s1…。0 代表不過濾。</param>
     public static string SelectRequestPage(int sourceCount) => $"""
-        SELECT source_id, line_number, time_utc, method, uri_stem, status, time_taken_ms
+        SELECT source_id, line_number, time_utc_ticks, method, uri_stem, status, time_taken_ms
         FROM requests
         {Filter(sourceCount)}
-        ORDER BY time_utc ASC NULLS LAST, source_order ASC, line_number ASC
+        ORDER BY time_utc_ticks ASC NULLS LAST, source_order ASC, line_number ASC
         LIMIT $limit OFFSET $offset
         """;
 

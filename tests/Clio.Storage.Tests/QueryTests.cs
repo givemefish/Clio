@@ -201,6 +201,35 @@ public sealed class QueryTests : StoreFixture
     }
 
     [Fact]
+    public async Task R1_times_one_tick_apart_keep_their_order_and_value()
+    {
+        var time = new DateTimeOffset(2026, 8, 1, 14, 0, 0, TimeSpan.Zero);
+        DateTimeOffset?[][] times =
+        [
+            [time.AddTicks(2), time.AddTicks(3), null, DateTimeOffset.MaxValue],
+            [time.AddTicks(1), time.AddTicks(3), null, DateTimeOffset.MinValue],
+        ];
+        var session = await ImportAsync([.. times.Select((values, index) => SampleData.File(index + 1, "same.log", SourceAttribution.Unknown,
+            [.. values.Select((value, line) => SampleData.Request(index + 1, line + 1, value, "GET", "/", 200, 1))], []))]);
+
+        // 跨頁讀取，同一 tick 依來源順序，缺時排在最大時間之後。
+        var rows = new List<RequestSummary>();
+        for (var page = 1; page <= 3; page++)
+        {
+            rows.AddRange((await RequestsAsync(session, SourceScope.All, page, size: 3)).Items);
+        }
+
+        Assert.Equal([(2, 4L), (2, 1L), (1, 1L), (1, 2L), (2, 2L), (1, 4L), (1, 3L), (2, 3L)],
+            rows.Select(r => (r.Key.SourceId, r.Key.LineNumber)));
+        foreach (var row in rows)
+        {
+            var expected = times[row.Key.SourceId - 1][row.Key.LineNumber - 1];
+            Assert.Equal(expected, row.TimeUtc);
+            Assert.Equal(expected, (await Store.GetRequestDetailAsync(row.Key, default))!.Summary.TimeUtc);
+        }
+    }
+
+    [Fact]
     public async Task B8_identical_attribution_is_told_apart_and_scope_changes_never_write()
     {
         var web01 = new SourceAttribution("Production", "WEB01", "W3SVC1", HostEvidence.ComputerName);

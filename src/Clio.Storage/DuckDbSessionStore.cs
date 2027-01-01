@@ -161,7 +161,7 @@ public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, IL
 
     private static RequestSummary ReadSummary(DuckDBDataReader reader, SessionId session) => new(
         new(session, reader.GetInt32(0), reader.GetInt64(1)),
-        reader.IsDBNull(2) ? null : new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(2), DateTimeKind.Utc)),
+        reader.IsDBNull(2) ? null : new DateTimeOffset(reader.GetInt64(2), TimeSpan.Zero),
         reader.GetNullableString(3),
         reader.GetNullableString(4),
         reader.GetNullableInt32(5),

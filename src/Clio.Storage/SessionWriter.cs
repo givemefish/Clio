@@ -152,7 +152,7 @@ internal sealed class SessionWriter(StorageSession session, IReadOnlyList<LogSou
             .AppendValue(summary.Key.SourceId)
             .AppendValue(_sources[summary.Key.SourceId].Order)
             .AppendValue(summary.Key.LineNumber)
-            .AppendValue(summary.TimeUtc?.UtcDateTime)
+            .AppendValue(summary.TimeUtc?.UtcTicks)
             .AppendValue(summary.Method)
             .AppendValue(summary.UriStem)
             .AppendValue(summary.Status)
