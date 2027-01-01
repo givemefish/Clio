@@ -1,0 +1,63 @@
+name: verify-002e
+on:
+  push:
+    branches: [claude/project-thread-wxameq]
+    paths: [.github/workflows/verify-002e.yml]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        continue-on-error: true
+      - run: |
+          Copy-Item docs/reviews/002a-pr-4-probe.cs.txt tests/Clio.Desktop.Tests/Probe.cs
+          dotnet build Clio.slnx -c Release --nologo
+      - name: all tests at 100%
+        run: |
+          $failed = $false
+          foreach ($p in 'W3c', 'Import', 'Presentation', 'Storage', 'Desktop') {
+            dotnet test "tests/Clio.$p.Tests" -c Release --no-build --nologo
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
+        env:
+          CLIO_SCREENSHOTS: ${{ runner.temp }}\shots
+      - name: system 125%
+        if: always()
+        run: |
+          ./.github/scale125.ps1
+          dotnet test tests/Clio.Desktop.Tests -c Release --no-build --nologo --filter "FullyQualifiedName~E5_E7|FullyQualifiedName~D4_D7|FullyQualifiedName~E1_E2"
+        env:
+          CLIO_SCREENSHOTS: ${{ runner.temp }}\shots125
+          CLIO_EXPECTED_DPI: 120
+      - name: real program, high contrast
+        if: always()
+        run: ./.github/e2e.ps1 "$env:RUNNER_TEMP\shots"
+      - name: retry focus before the fix (expected to fail)
+        if: always()
+        continue-on-error: true
+        run: |
+          $f = 'src/Clio.Desktop/ExplorerView.xaml'
+          (Get-Content $f -Raw).Replace(' Click="OnRetryDetailClick"', '') | Set-Content $f -NoNewline
+          dotnet test tests/Clio.Desktop.Tests -c Release --nologo --filter "FullyQualifiedName~E4_failed_detail"
+          git checkout $f
+      - if: always()
+        run: |
+          New-Item -ItemType Directory -Force docs/deliveries/002e | Out-Null
+          Get-ChildItem "$env:RUNNER_TEMP\shots\002e-*.png" -ErrorAction Ignore | ForEach-Object { Copy-Item $_ ("docs/deliveries/002e/" + $_.Name.Substring(5)) }
+          Get-ChildItem "$env:RUNNER_TEMP\shots125\*.png" -ErrorAction Ignore | ForEach-Object { Copy-Item $_ ("docs/deliveries/002e/sys125-" + $_.Name) }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/deliveries/002e
+          git commit -m "temp: 002E screenshots"
+          git push
