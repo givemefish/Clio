@@ -50,11 +50,13 @@ internal static class DisplayText
             HostEvidence.ServerIpMap => "IP 對照",
             _ => "無法辨識",
         };
-        return WithConflict(text, value.HasConflict, value.HasSiteConflict);
+        return WithSite(text, value);
     }
 
-    public static string WithConflict(string text, bool hasConflict, bool hasSiteConflict = false) =>
-        text + (hasConflict ? "，主機名稱衝突" : "") + (hasSiteConflict ? "，站台名稱衝突" : "");
+    /// <summary>主機依據之後附上衝突與站台來源。</summary>
+    public static string WithSite(string text, SourceAttribution value) =>
+        text + (value.HasConflict ? "，主機名稱衝突" : "") + (value.HasSiteConflict ? "，站台名稱衝突" : "")
+        + (value.IsSiteFromRule ? "，站台套用已儲存的規則" : "");
 
     /// <summary>匯入後的歸屬與確認時不同之處。</summary>
     public static string Change(SourceAttribution before, SourceAttribution after)
@@ -64,7 +66,9 @@ internal static class DisplayText
             : after.Host != before.Host ? $"主機改為 {after.Host ?? UnknownHost}" : null;
         var site = after.HasSiteConflict && !before.HasSiteConflict
             ? after.Site is null ? "站台名稱衝突，目前未指定站台" : $"站台名稱衝突，仍採用 {after.Site}"
-            : after.Site != before.Site ? $"站台改為 {after.Site ?? UnknownSite}" : null;
+            : after.Site != before.Site ? $"站台改為 {after.Site ?? UnknownSite}" + (after.IsSiteFromRule ? "，套用已儲存的規則" : "")
+            : after.IsSiteFromRule == before.IsSiteFromRule ? null
+            : after.IsSiteFromRule ? "站台改為套用已儲存的規則" : "站台不再套用已儲存的規則，名稱相同";
         return string.Join("；", new[] { host, site }.OfType<string>());
     }
 

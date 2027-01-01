@@ -177,4 +177,35 @@ public sealed partial class RealImportTests : IDisposable
         Assert.Equal("IP 對照", ui.Shell.Preparation.Rows[1].Evidence);
         await Close(ui);
     });
+
+    [Theory]
+    [InlineData(1360, 820)]
+    [InlineData(560, 480)]
+    public Task Saved_site_rule_is_labelled_in_the_table_and_the_detail(int width, int height) => UiThread.Run(async () =>
+    {
+        const string label = "s-computername，站台套用已儲存的規則";
+        string[] paths =
+        [
+            .. new[] { "WEB01", "WEB02" }.Select(host => Write(
+                $@"{host}\W3SVC9\u_ex.log", "#Fields: date time s-computername cs-uri-stem sc-status", $"2026-08-01 06:00:00 {host} /orders 500")),
+        ];
+        // 兩個資料夾都有 WEB01 的規則，只有第一個檔案的主機相符。
+        await new JsonSourceRuleStore(Path.Combine(_root, "rules.json")).SaveAsync(
+            new([.. paths.Select(p => new FolderRule(Path.GetDirectoryName(p)!, "Production", "WEB01", "SHOP"))], []), default);
+        var ui = Open(width, height);
+        await Drop(ui, paths);
+        Assert.Equal([("SHOP", label), ("W3SVC9", "s-computername")], ui.Shell.Preparation!.Rows.Select(r => (r.Site, r.Evidence)));
+        ui.Capture($"site-rule-table-{width}x{height}");
+
+        ui.Shell.StartImportCommand.Execute();
+        await Until(() => ui.Shell.IsResults && !ui.Shell.Explorer!.IsLoading);
+        Assert.Null(ui.Shell.Notice);
+        ui.Find<ListView>("RequestList").SelectedIndex = 0;
+        ui.Shell.Explorer!.OpenDetailCommand.Execute();
+        await Until(() => ui.Shell.Explorer.Detail?.Content is not null);
+        Assert.Contains(new("站台", "SHOP"), ui.Shell.Explorer.Requests[0].Location);
+        Assert.Contains(new("辨識依據", label), ui.Shell.Explorer.Requests[0].Location);
+        ui.Capture($"site-rule-detail-{width}x{height}");
+        await Close(ui);
+    });
 }

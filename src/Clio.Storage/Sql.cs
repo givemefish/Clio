@@ -19,6 +19,7 @@ internal static class Sql
             host_evidence INTEGER NOT NULL,
             has_conflict BOOLEAN NOT NULL,
             has_site_conflict BOOLEAN NOT NULL,
+            is_site_from_rule BOOLEAN NOT NULL,
             request_count BIGINT NOT NULL,
             issue_count BIGINT NOT NULL
         );
@@ -74,7 +75,7 @@ internal static class Sql
         """;
 
     public const string SelectSources = """
-        SELECT source_id, display_name, environment, host, site, host_evidence, has_conflict, has_site_conflict,
+        SELECT source_id, display_name, environment, host, site, host_evidence, has_conflict, has_site_conflict, is_site_from_rule,
                request_count, issue_count
         FROM sources
         ORDER BY source_order
