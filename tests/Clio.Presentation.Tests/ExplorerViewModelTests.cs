@@ -26,7 +26,7 @@ public class ExplorerViewModelTests
             new FakePicker { Next = [DemoPath.Create(DemoScenario.Samples)] }, Create.InstantDemo(), importer, _queries, Create.Taipei);
         shell.OpenFilesCommand.Execute();
         shell.StartImportCommand.Execute();
-        importer.Finish(new ImportOutcome.Completed(new(Session, [new(1, "A.log", requests, issues), new(2, "B.log", 1, 2)])));
+        importer.Finish(new ImportOutcome.Completed(new(Session, [Create.Source(1, "A.log", requests, issues), Create.Source(2, "B.log", 1, 2)])));
         return shell.Explorer!;
     }
 
@@ -57,7 +57,7 @@ public class ExplorerViewModelTests
     {
         var explorer = Demo();
 
-        explorer.SelectedSource = explorer.Sources.Single(s => s.Name == "B.log");
+        explorer.SelectOnly(explorer.File("B.log"));
 
         Assert.Equal((1, 2), (explorer.RequestCount, explorer.IssueCount));
         Assert.Equal("500", Assert.Single(explorer.Requests).Status);
@@ -114,7 +114,7 @@ public class ExplorerViewModelTests
         switch (change)
         {
             case "source":
-                explorer.SelectedSource = explorer.Sources[1];
+                explorer.File("B.log").ToggleCommand.Execute();
                 break;
             case "tab":
                 explorer.Tab = ExplorerTab.Issues;
@@ -156,13 +156,15 @@ public class ExplorerViewModelTests
     public void Late_page_response_never_overwrites_the_current_one()
     {
         var explorer = Manual();
-        explorer.SelectedSource = explorer.Sources[1];
-        explorer.SelectedSource = explorer.Sources[2];
-        explorer.SelectedSource = explorer.Sources[0];
-        Assert.Equal([null, 1, 2, null], _queries.Requests.Select(r => r.Query.SourceId));
+        explorer.File("B.log").ToggleCommand.Execute();
+        explorer.Selection.ClearFilterCommand.Execute();
+        explorer.File("A.log").ToggleCommand.Execute();
+        Assert.Equal(
+            [SourceScope.All, SourceScope.Of([1]), SourceScope.All, SourceScope.Of([2])],
+            _queries.Requests.Select(r => r.Query.Sources));
         Assert.Equal([true, true, true, false], _queries.Requests.Select(r => r.Token.IsCancellationRequested));
 
-        _queries.Requests[3].Result.SetResult(PageOf(Create.Request(Session, 1, 3, "/current")));
+        _queries.Requests[3].Result.SetResult(PageOf(Create.Request(Session, 2, 3, "/current")));
         _queries.Requests[2].Result.SetResult(PageOf(Create.Request(Session, 2, 4, "/late")));
         _queries.Requests[1].Result.SetException(new InvalidOperationException());
 
@@ -176,7 +178,7 @@ public class ExplorerViewModelTests
     {
         var explorer = Manual(requests: 401);
         _queries.Requests[0].Result.SetResult(PageOf());
-        explorer.SelectedSource = explorer.Sources[1];
+        explorer.File("B.log").ToggleCommand.Execute();
         explorer.NextPageCommand.Execute();
         Assert.True(explorer.IsLoading);
         _queries.Requests[^1].Result.SetException(new IOException());
@@ -184,7 +186,7 @@ public class ExplorerViewModelTests
 
         explorer.RetryPageCommand.Execute();
 
-        Assert.Equal(new PageQuery(Session, 1, 2, ExplorerViewModel.PageSize), _queries.Requests[^1].Query);
+        Assert.Equal(new PageQuery(Session, SourceScope.Of([1]), 2, ExplorerViewModel.PageSize), _queries.Requests[^1].Query);
         _queries.Requests[^1].Result.SetResult(PageOf(Create.Request(Session, 1, 202)));
         Assert.False(explorer.LoadFailed);
         Assert.Single(explorer.Requests);

@@ -56,6 +56,10 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnRemoveRule(object sender, RoutedEventArgs e) =>
+        // 這一列會消失，由儲存選項接住焦點。
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () => SaveRulesBox.Focus());
+
     private static void Announce(UIElement element) =>
         UIElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 

@@ -8,12 +8,6 @@ public enum ExplorerTab
     Issues,
 }
 
-/// <summary>來源選單的一項。<see cref="Id"/> 為 <see langword="null"/> 代表全部來源。</summary>
-public sealed record SourceOption(int? Id, string Name, long RequestCount, long IssueCount)
-{
-    public override string ToString() => Name;
-}
-
 /// <summary>一個工作階段的來源選擇、雙頁籤、分頁與明細。只保存目前一頁。</summary>
 public sealed class ExplorerViewModel : ObservableObject
 {
@@ -22,11 +16,12 @@ public sealed class ExplorerViewModel : ObservableObject
     private readonly ILogQueryService _queries;
     private readonly SessionSummary _session;
     private readonly TimeZoneInfo _zone;
-    private readonly Dictionary<int, string> _sourceNames;
 
     private CancellationTokenSource _pageCancellation = new();
     private CancellationTokenSource _detailCancellation = new();
-    private SourceOption _selectedSource;
+    private bool _isWide = true;
+    private bool? _wideSourcePanel;
+    private bool _narrowSourcePanel;
     private ExplorerTab _tab;
     private int _pageNumber = 1;
     private bool _isLoading;
@@ -41,13 +36,7 @@ public sealed class ExplorerViewModel : ObservableObject
         _queries = queries;
         _session = session;
         _zone = zone;
-        _sourceNames = session.Sources.ToDictionary(s => s.SourceId, s => s.DisplayName);
-        Sources =
-        [
-            new(null, "全部來源", session.Sources.Sum(s => s.RequestCount), session.Sources.Sum(s => s.IssueCount)),
-            .. session.Sources.Select(s => new SourceOption(s.SourceId, s.DisplayName, s.RequestCount, s.IssueCount)),
-        ];
-        _selectedSource = Sources[0];
+        Selection = new(session.Sources);
         _tab = RequestCount == 0 && IssueCount > 0 ? ExplorerTab.Issues : ExplorerTab.Requests;
 
         PreviousPageCommand = new(() => GoToPage(_pageNumber - 1), () => _pageNumber > 1);
@@ -56,6 +45,12 @@ public sealed class ExplorerViewModel : ObservableObject
         OpenDetailCommand = new(OpenDetail, () => _selectedRow is not null);
         CloseDetailCommand = new(CloseDetail, () => _detail is not null);
         RetryDetailCommand = new(OpenDetail, () => _selectedRow is not null);
+        ToggleSourcePanelCommand = new(() => IsSourcePanelOpen = !IsSourcePanelOpen);
+        Selection.Changed += () =>
+        {
+            Raise(nameof(RequestCount), nameof(IssueCount));
+            GoToPage(1);
+        };
 
         if (!IsSessionEmpty)
         {
@@ -63,24 +58,56 @@ public sealed class ExplorerViewModel : ObservableObject
         }
     }
 
-    public IReadOnlyList<SourceOption> Sources { get; }
+    /// <summary>來源樹、標籤與查詢範圍共用的選取狀態。</summary>
+    public SourceSelectionViewModel Selection { get; }
 
     public string ImportedText => $"已匯入 {_session.Sources.Count} 個檔案";
 
     /// <summary>整批沒有請求也沒有問題。</summary>
-    public bool IsSessionEmpty => Sources[0] is { RequestCount: 0, IssueCount: 0 };
+    public bool IsSessionEmpty => _session.Sources.All(s => s is { RequestCount: 0, IssueCount: 0 });
 
-    public SourceOption SelectedSource
+    /// <summary>視窗是否夠寬，可並排顯示來源、清單與明細。由畫面設定。</summary>
+    public bool IsWide
     {
-        get => _selectedSource;
+        get => _isWide;
         set
         {
-            // ComboBox 重建項目時可能暫時寫入 null。
-            if (value is not null && Set(ref _selectedSource, value))
+            if (Set(ref _isWide, value))
             {
-                Raise(nameof(RequestCount), nameof(IssueCount));
-                GoToPage(1);
+                Raise(nameof(IsSourcePanelOpen));
             }
+        }
+    }
+
+    /// <summary>
+    /// 寬視窗有兩台以上具名主機時預設開啟，窄視窗預設收合。
+    /// 兩種版面分別記住手動選擇，避免縮小視窗時來源突然蓋住清單。
+    /// </summary>
+    public bool IsSourcePanelOpen
+    {
+        get => _isWide ? _wideSourcePanel ?? Selection.HostTotal >= 2 : _narrowSourcePanel;
+        set
+        {
+            if (value == IsSourcePanelOpen)
+            {
+                return;
+            }
+
+            if (_isWide)
+            {
+                _wideSourcePanel = value;
+            }
+            else
+            {
+                _narrowSourcePanel = value;
+                if (value)
+                {
+                    // 窄視窗的來源與明細輪流覆蓋清單。
+                    CloseDetail();
+                }
+            }
+
+            Raise(nameof(IsSourcePanelOpen));
         }
     }
 
@@ -91,7 +118,7 @@ public sealed class ExplorerViewModel : ObservableObject
         {
             if (Set(ref _tab, value))
             {
-                Raise(nameof(TabIndex));
+                Raise(nameof(TabIndex), nameof(SortText));
                 GoToPage(1);
             }
         }
@@ -109,9 +136,9 @@ public sealed class ExplorerViewModel : ObservableObject
         }
     }
 
-    public long RequestCount => _selectedSource.RequestCount;
+    public long RequestCount => Selection.RequestCount;
 
-    public long IssueCount => _selectedSource.IssueCount;
+    public long IssueCount => Selection.IssueCount;
 
     public IReadOnlyList<RequestRowViewModel> Requests { get => _requests; private set => Set(ref _requests, value); }
 
@@ -123,7 +150,11 @@ public sealed class ExplorerViewModel : ObservableObject
 
     public bool IsPageEmpty => !_isLoading && !_loadFailed && Total == 0;
 
-    public string EmptyText => _tab == ExplorerTab.Requests ? "這個範圍沒有請求" : "這個範圍沒有解析問題";
+    public string EmptyText => Selection.Scope.IsNone
+        ? "尚未選取來源，請勾選檔案或清除篩選。"
+        : _tab == ExplorerTab.Requests ? "所選來源沒有請求。" : "所選來源沒有解析問題。";
+
+    public string SortText => _tab == ExplorerTab.Requests ? "依時間合併 ↑" : "依來源與行號";
 
     public int PageNumber => _pageNumber;
 
@@ -182,6 +213,8 @@ public sealed class ExplorerViewModel : ObservableObject
 
     public RelayCommand RetryDetailCommand { get; }
 
+    public RelayCommand ToggleSourcePanelCommand { get; }
+
     private long Total => _tab == ExplorerTab.Requests ? RequestCount : IssueCount;
 
     private long PageCount => (Total + PageSize - 1) / PageSize;
@@ -213,18 +246,22 @@ public sealed class ExplorerViewModel : ObservableObject
         Requests = [];
         Issues = [];
         LoadFailed = false;
-        IsLoading = true;
+        IsLoading = !Selection.Scope.IsNone;
         RaisePageState();
+        if (Selection.Scope.IsNone)
+        {
+            return;
+        }
 
         try
         {
-            var query = new PageQuery(_session.Id, _selectedSource.Id, _pageNumber, PageSize);
+            var query = new PageQuery(_session.Id, Selection.Scope, _pageNumber, PageSize);
             if (_tab == ExplorerTab.Requests)
             {
                 var page = await _queries.GetRequestsAsync(query, current.Token);
                 if (current == _pageCancellation)
                 {
-                    Requests = [.. page.Items.Select(r => new RequestRowViewModel(r, NameOf(r.Key), _zone))];
+                    Requests = [.. page.Items.Select(r => new RequestRowViewModel(r, Selection.Info(r.Key.SourceId), _zone))];
                 }
             }
             else
@@ -232,7 +269,7 @@ public sealed class ExplorerViewModel : ObservableObject
                 var page = await _queries.GetIssuesAsync(query, current.Token);
                 if (current == _pageCancellation)
                 {
-                    Issues = [.. page.Items.Select(i => new IssueRowViewModel(i, NameOf(i.Key)))];
+                    Issues = [.. page.Items.Select(i => new IssueRowViewModel(i, Selection.Info(i.Key.SourceId)))];
                 }
             }
         }
@@ -251,8 +288,6 @@ public sealed class ExplorerViewModel : ObservableObject
             RaisePageState();
         }
     }
-
-    private string NameOf(EntryKey key) => _sourceNames.GetValueOrDefault(key.SourceId, DisplayText.NotRecorded);
 
     private void RaisePageState()
     {
@@ -299,6 +334,8 @@ public sealed class ExplorerViewModel : ObservableObject
         }
 
         var current = Restart(ref _detailCancellation);
+        _narrowSourcePanel = false;
+        Raise(nameof(IsSourcePanelOpen));
         var detail = new DetailViewModel(_selectedRow);
         Detail = detail;
         if (_selectedRow is RequestRowViewModel request)

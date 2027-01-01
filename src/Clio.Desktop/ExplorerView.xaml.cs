@@ -7,11 +7,13 @@ using Clio.Presentation;
 
 namespace Clio.Desktop;
 
-/// <summary>清單與明細。此處只處理版面、焦點與按鍵，狀態都在 <see cref="ExplorerViewModel"/>。</summary>
+/// <summary>來源、清單與明細。此處只處理版面、焦點與按鍵，狀態都在 <see cref="ExplorerViewModel"/>。</summary>
 public partial class ExplorerView : UserControl
 {
-    /// <summary>視窗寬度達到此值時並排顯示，否則以明細覆蓋清單。</summary>
-    private const double WideWindowWidth = 1100;
+    /// <summary>視窗寬度達到此值時並排顯示，否則以來源或明細覆蓋清單。</summary>
+    private const double WideWindowWidth = 1131;
+    private const double SourcePanelWidth = 244;
+    private const double SourcePanelGap = 14;
     private const double MinimumPathWidth = 160;
     private const double MinimumListWidth = 480;
     private const double MinimumDetailWidth = 280;
@@ -24,8 +26,15 @@ public partial class ExplorerView : UserControl
 
     private ExplorerViewModel? _model;
     private double _detailWidth = 340;
-    private bool _isDetailOpen;
     private bool _isWide = true;
+    private Panels _panels = new(true, false, false);
+
+    private sealed record Panels(bool IsWide, bool Detail, bool Source)
+    {
+        public bool DetailCovers => Detail && !IsWide;
+
+        public bool SourceCovers => Source && !IsWide;
+    }
 
     public ExplorerView()
     {
@@ -69,9 +78,13 @@ public partial class ExplorerView : UserControl
         {
             ReopenButton.Focus();
         }
-        else if (_isDetailOpen && !_isWide)
+        else if (_panels.DetailCovers)
         {
             CloseDetailButton.Focus();
+        }
+        else if (_panels.SourceCovers)
+        {
+            FocusTree();
         }
         else
         {
@@ -81,10 +94,18 @@ public partial class ExplorerView : UserControl
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && _isDetailOpen)
+        if (e.Key == Key.Escape && _model is not null)
         {
-            _model!.CloseDetailCommand.Execute();
-            e.Handled = true;
+            if (_panels.Source && (SourcePanel.IsKeyboardFocusWithin || _panels.SourceCovers))
+            {
+                _model.IsSourcePanelOpen = false;
+                e.Handled = true;
+            }
+            else if (_panels.Detail)
+            {
+                _model.CloseDetailCommand.Execute();
+                e.Handled = true;
+            }
         }
 
         base.OnKeyDown(e);
@@ -100,86 +121,143 @@ public partial class ExplorerView : UserControl
         _model = e.NewValue as ExplorerViewModel;
         if (_model is not null)
         {
+            _model.IsWide = _isWide;
             _model.PropertyChanged += OnModelChanged;
         }
 
-        UpdateDetail();
+        UpdatePanels();
     }
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ExplorerViewModel.Detail))
         {
-            UpdateDetail();
-        }
-    }
-
-    private void UpdateDetail()
-    {
-        var open = _model?.Detail is not null;
-        if (open == _isDetailOpen)
-        {
             DetailScroll.ScrollToTop();
-            return;
+            UpdatePanels();
         }
-
-        var focusWasInDetail = DetailPanel.IsKeyboardFocusWithin;
-        var focusWasInSplitter = Splitter.IsKeyboardFocusWithin;
-        _isDetailOpen = open;
-        ApplyLayout();
-        if (!open && (focusWasInDetail || focusWasInSplitter))
+        else if (e.PropertyName == nameof(ExplorerViewModel.IsSourcePanelOpen))
         {
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, FocusList);
-        }
-        else if (open && !_isWide)
-        {
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => CloseDetailButton.Focus());
+            UpdatePanels();
         }
     }
 
     private void UpdateWidth(double windowWidth)
     {
-        var wide = windowWidth >= WideWindowWidth;
-        if (wide == _isWide)
+        _isWide = windowWidth >= WideWindowWidth;
+        if (_model is not null)
+        {
+            _model.IsWide = _isWide;
+        }
+
+        UpdatePanels();
+    }
+
+    /// <summary>套用版面，並在原本的焦點被隱藏時移到仍可見的位置。</summary>
+    private void UpdatePanels()
+    {
+        var previous = _panels;
+        var next = new Panels(_isWide, _model?.Detail is not null, _model is { IsSourcePanelOpen: true });
+        if (next == previous)
         {
             return;
         }
 
-        // 覆蓋模式會隱藏清單與分隔線，焦點須移到仍可見的按鈕。
-        var focusWillBeHidden = ListPanel.IsKeyboardFocusWithin || Splitter.IsKeyboardFocusWithin;
-        _isWide = wide;
+        var inSource = SourcePanel.IsKeyboardFocusWithin;
+        var inSplitter = Splitter.IsKeyboardFocusWithin;
+        var inDetail = DetailPanel.IsKeyboardFocusWithin || inSplitter;
+        var inList = ListPanel.IsKeyboardFocusWithin;
+        _panels = next;
         ApplyLayout();
-        if (_isDetailOpen && !wide && focusWillBeHidden)
+
+        Action? focus = null;
+        if (next.DetailCovers)
         {
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => CloseDetailButton.Focus());
+            if (!previous.Detail || inList || inSource || inSplitter)
+            {
+                focus = () => CloseDetailButton.Focus();
+            }
+        }
+        else if (next.SourceCovers)
+        {
+            if (!previous.SourceCovers)
+            {
+                focus = FocusTree;
+            }
+        }
+        else if (inSource && !next.Source)
+        {
+            focus = next.IsWide ? () => SourceButton.Focus() : FocusList;
+        }
+        else if (inDetail && !next.Detail)
+        {
+            focus = FocusList;
+        }
+
+        if (focus is not null)
+        {
+            // 等新版面完成配置後再移動焦點。
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, focus);
         }
     }
 
     private void ApplyLayout()
     {
-        var sideBySide = _isDetailOpen && _isWide;
-        var covering = _isDetailOpen && !_isWide;
+        var detailBeside = _panels is { Detail: true, IsWide: true };
+        var sourceBeside = _panels is { Source: true, IsWide: true };
+        var covered = _panels.DetailCovers || _panels.SourceCovers;
 
-        DetailPanel.Visibility = _isDetailOpen ? Visibility.Visible : Visibility.Collapsed;
-        Splitter.Visibility = sideBySide ? Visibility.Visible : Visibility.Collapsed;
-        BackText.Visibility = covering ? Visibility.Visible : Visibility.Collapsed;
-        ListPanel.Visibility = covering ? Visibility.Hidden : Visibility.Visible;
+        SourcePanel.Visibility = _panels.Source && !_panels.DetailCovers ? Visibility.Visible : Visibility.Collapsed;
+        DetailPanel.Visibility = _panels.Detail ? Visibility.Visible : Visibility.Collapsed;
+        Splitter.Visibility = detailBeside ? Visibility.Visible : Visibility.Collapsed;
+        SourceBackText.Visibility = _panels.SourceCovers ? Visibility.Visible : Visibility.Collapsed;
+        BackText.Visibility = _panels.DetailCovers ? Visibility.Visible : Visibility.Collapsed;
+        ListPanel.Visibility = covered ? Visibility.Hidden : Visibility.Visible;
+
+        SourceColumn.Width = new GridLength(sourceBeside ? SourcePanelWidth + SourcePanelGap : 0);
+        SourcePanel.Margin = new Thickness(0, 0, sourceBeside ? SourcePanelGap : 0, 0);
+        Grid.SetColumnSpan(SourcePanel, _panels.SourceCovers ? 4 : 1);
 
         // 拖曳分隔線會改寫兩欄的寬度，每次都重設。
         ListColumn.Width = new GridLength(1, GridUnitType.Star);
-        ListColumn.MinWidth = sideBySide ? MinimumListWidth : 0;
-        DetailColumn.Width = new GridLength(sideBySide ? _detailWidth : 0);
-        DetailColumn.MinWidth = sideBySide ? MinimumDetailWidth : 0;
+        ListColumn.MinWidth = detailBeside ? MinimumListWidth : 0;
+        DetailColumn.Width = new GridLength(detailBeside ? _detailWidth : 0);
+        DetailColumn.MinWidth = detailBeside ? MinimumDetailWidth : 0;
         LimitDetailWidth();
-        Grid.SetColumn(DetailPanel, covering ? 0 : 2);
-        Grid.SetColumnSpan(DetailPanel, covering ? 3 : 1);
+        Grid.SetColumn(DetailPanel, _panels.DetailCovers ? 0 : 3);
+        Grid.SetColumnSpan(DetailPanel, _panels.DetailCovers ? 4 : 1);
     }
 
     /// <summary>
-    /// 保留清單最小寬度，其餘才給明細。取外層 Results 的寬度，因為內容過寬時 Layout 本身會被撐大。
+    /// 保留來源與清單最小寬度，其餘才給明細。取外層 Results 的寬度，因為內容過寬時 Layout 本身會被撐大。
     /// </summary>
-    private void LimitDetailWidth() =>
-        DetailColumn.MaxWidth = Math.Max(MinimumDetailWidth, Results.ActualWidth - MinimumListWidth - Splitter.Width);
+    private void LimitDetailWidth() => DetailColumn.MaxWidth = Math.Max(
+        MinimumDetailWidth, Results.ActualWidth - SourceColumn.Width.Value - MinimumListWidth - Splitter.Width);
+
+    private void FocusTree()
+    {
+        // 樹狀清單會把焦點交給目前選取的節點。
+        SourceTree.UpdateLayout();
+        SourceTree.Focus();
+    }
+
+    private void OnTreeKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Space && SourceTree.SelectedItem is SourceNode node)
+        {
+            node.ToggleCommand.Execute();
+            e.Handled = true;
+        }
+    }
+
+    private void OnFilterClick(object sender, RoutedEventArgs e) =>
+        // 標籤移除後按鈕會消失，由清除篩選或來源按鈕接住焦點。
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (!ClearFilterButton.Focus())
+            {
+                SourceButton.Focus();
+            }
+        });
 
     private void FocusList()
     {

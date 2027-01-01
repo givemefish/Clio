@@ -38,27 +38,6 @@ public interface ISourcePicker
     Task<IReadOnlyList<string>> PickFolderAsync();
 }
 
-public sealed record SkippedItem(string Name, string Reason);
-
-/// <summary>確認畫面的內容。</summary>
-public sealed class PreparationViewModel(SourcePreparation preparation, bool replacesResults)
-{
-    internal IReadOnlyList<LogSource> Sources { get; } = preparation.Sources;
-
-    public string Title { get; } = $"準備匯入 {preparation.Sources.Count} 個檔案";
-
-    public IReadOnlyList<string> Files { get; } = [.. preparation.Sources.Select(s => s.DisplayName)];
-
-    public IReadOnlyList<SkippedItem> Skipped { get; } =
-        [.. preparation.Skipped.Select(s => new SkippedItem(s.DisplayName, DisplayText.Skip(s.Reason)))];
-
-    public bool HasSkipped => Skipped.Count > 0;
-
-    public string SkippedTitle => $"略過 {Skipped.Count} 個項目";
-
-    public bool ReplacesResults { get; } = replacesResults;
-}
-
 /// <summary>主視窗的狀態。同一時間最多一個匯入工作。</summary>
 public sealed class ShellViewModel : ObservableObject
 {
@@ -70,7 +49,7 @@ public sealed class ShellViewModel : ObservableObject
 
     private bool _isSelecting;
     private CancellationTokenSource? _importCancellation;
-    private IReadOnlyList<LogSource> _lastSources = [];
+    private ImportRequest? _lastRequest;
     private ShellPhase _phase;
     private Notice? _notice;
     private PreparationViewModel? _preparation;
@@ -88,10 +67,11 @@ public sealed class ShellViewModel : ObservableObject
 
         OpenFilesCommand = new(() => _ = SelectAsync(_picker.PickFilesAsync), () => CanOpen);
         OpenFolderCommand = new(() => _ = SelectAsync(_picker.PickFolderAsync), () => CanOpen);
-        StartImportCommand = new(() => _ = ImportAsync(_preparation!.Sources), () => _phase == ShellPhase.Prepared && CanOpen);
+        StartImportCommand = new(() => _ = ImportAsync(_preparation!.CreateRequest()),
+            () => _phase == ShellPhase.Prepared && CanOpen && _preparation is { CanStart: true });
         BackCommand = new(() => Phase = RestingPhase, () => _phase == ShellPhase.Prepared);
         CancelImportCommand = new(CancelImport, () => _phase == ShellPhase.Importing);
-        RetryImportCommand = new(() => _ = ImportAsync(_lastSources), () => CanOpen && _notice is { CanRetry: true });
+        RetryImportCommand = new(() => _ = ImportAsync(_lastRequest!), () => CanOpen && _notice is { CanRetry: true });
         DismissNoticeCommand = new(() => Notice = null);
     }
 
@@ -191,7 +171,8 @@ public sealed class ShellViewModel : ObservableObject
                 return;
             }
 
-            var preparation = await _preparer.PrepareAsync(paths, CancellationToken.None);
+            var request = new SourceRequest(paths);
+            var preparation = await _preparer.PrepareAsync(request, CancellationToken.None);
             if (preparation.Sources.Count == 0)
             {
                 var reasons = string.Join("、", preparation.Skipped.Take(3).Select(s => $"{s.DisplayName}（{DisplayText.Skip(s.Reason)}）"))
@@ -202,7 +183,7 @@ public sealed class ShellViewModel : ObservableObject
             }
 
             Notice = null;
-            Preparation = new(preparation, _explorer is not null);
+            Preparation = new(_preparer, request, preparation, _explorer is not null, () => StartImportCommand.Refresh());
             Phase = ShellPhase.Prepared;
         }
         catch (Exception)
@@ -215,13 +196,13 @@ public sealed class ShellViewModel : ObservableObject
         }
     }
 
-    private async Task ImportAsync(IReadOnlyList<LogSource> sources)
+    private async Task ImportAsync(ImportRequest request)
     {
         using var cancellation = new CancellationTokenSource();
         _importCancellation = cancellation;
-        _lastSources = sources;
+        _lastRequest = request;
         Notice = null;
-        Progress = new("", 0, sources.Count, 0, 0);
+        Progress = new("", 0, request.Sources.Count, 0, 0);
         Phase = ShellPhase.Importing;
 
         ImportOutcome outcome;
@@ -235,7 +216,7 @@ public sealed class ShellViewModel : ObservableObject
                     Progress = value;
                 }
             });
-            outcome = await _importer.ImportAsync(sources, progress, cancellation.Token);
+            outcome = await _importer.ImportAsync(request, progress, cancellation.Token);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {

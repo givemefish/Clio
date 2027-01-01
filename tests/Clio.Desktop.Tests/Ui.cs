@@ -112,9 +112,9 @@ internal sealed class TestWindow : IDisposable
         await Idle();
     }
 
-    public async Task Open(DemoScenario scenario)
+    public async Task Open(DemoScenario scenario, bool folder = false)
     {
-        Picker.Next = [DemoPath.Create(scenario)];
+        Picker.Next = [DemoPath.Create(scenario, folder)];
         Shell.OpenFilesCommand.Execute();
         await Idle();
     }
@@ -140,6 +140,17 @@ internal sealed class TestWindow : IDisposable
         await Idle();
     }
 
+    /// <summary>重複按鍵直到焦點到達指定位置。</summary>
+    public async Task Move(Key key, string target)
+    {
+        for (var i = 0; i < 30 && Focused != target; i++)
+        {
+            await Press(key);
+        }
+
+        Assert.Equal(target, Focused);
+    }
+
     /// <summary>以系統滑鼠輸入點選元件中央。</summary>
     public async Task Click(FrameworkElement element)
     {
@@ -153,6 +164,8 @@ internal sealed class TestWindow : IDisposable
     public static string Focused => Keyboard.FocusedElement switch
     {
         ListViewItem { DataContext: RowViewModel row } => $"{row.Source}:{row.Line}",
+        TreeViewItem { DataContext: SourceNode node } => $"Tree:{node.Name}",
+        TextBox box => System.Windows.Automation.AutomationProperties.GetName(box),
         TabItem tab => tab.IsSelected ? "SelectedTab" : "Tab",
         FrameworkElement element => element.Name.Length > 0 ? element.Name : element.GetType().Name,
         var other => other?.ToString() ?? "(none)",

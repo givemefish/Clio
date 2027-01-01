@@ -7,6 +7,9 @@ namespace Clio.Presentation;
 internal static class DisplayText
 {
     public const string NotRecorded = "未記錄";
+    public const string UnknownEnvironment = "未指定環境";
+    public const string UnknownHost = "未指定主機";
+    public const string UnknownSite = "未指定站台";
     public const string Masked = "••••";
 
     public static string Text(string? value) => string.IsNullOrEmpty(value) ? NotRecorded : value;
@@ -26,11 +29,26 @@ internal static class DisplayText
     {
         SkipReason.NotLogFile => "不是 .log 檔案",
         SkipReason.Duplicate => "重複選取",
-        SkipReason.Subfolder => "不讀取子資料夾",
+        SkipReason.Subfolder => "已關閉遞迴搜尋",
+        SkipReason.DirectoryLink => "不讀取目錄連結",
         SkipReason.NotFound => "找不到檔案",
         SkipReason.AccessDenied => "沒有讀取權限",
         _ => "無法使用",
     };
+
+    public static string Evidence(SourceAttribution value)
+    {
+        var text = value.Evidence switch
+        {
+            HostEvidence.Manual => value.Host is null ? "手動清空" : "手動指定",
+            HostEvidence.ComputerName => "s-computername",
+            HostEvidence.FolderRule => "資料夾規則",
+            HostEvidence.UncServer => "UNC 主機（推估）",
+            HostEvidence.ServerIpMap => "IP 對照",
+            _ => "無法辨識",
+        };
+        return value.HasConflict ? text + "，主機名稱衝突" : text;
+    }
 
     public static string Failure(ImportFailureReason reason) => reason switch
     {

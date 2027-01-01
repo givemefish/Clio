@@ -29,6 +29,24 @@
             </DockPanel.Style>
 
             <WrapPanel DockPanel.Dock="Top" Margin="2,14">
+                <Button x:Name="SourceButton" Command="{Binding ToggleSourcePanelCommand}" Padding="10,6" Margin="0,0,14,0">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Setter Property="AutomationProperties.Name" Value="開啟來源" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSourcePanelOpen}" Value="True">
+                                    <Setter Property="AutomationProperties.Name" Value="收合來源" />
+                                    <Setter Property="Background" Value="{DynamicResource Selection}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource SelectionText}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource Icon}" Data="{StaticResource PanelIcon}" Margin="0,0,7,0" />
+                        <TextBlock Text="來源" />
+                    </StackPanel>
+                </Button>
                 <TextBlock Text="請求檢視器" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0" />
                 <Border Background="{DynamicResource SuccessFill}" CornerRadius="5" Padding="9,4" VerticalAlignment="Center" Margin="0,0,14,0">
                     <StackPanel Orientation="Horizontal">
@@ -41,13 +59,59 @@
 
             <Grid x:Name="Layout">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="SourceColumn" Width="0" />
                     <ColumnDefinition x:Name="ListColumn" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition x:Name="DetailColumn" Width="0" />
                 </Grid.ColumnDefinitions>
 
+                <!-- 資料來源。收合只影響版面，不改變篩選。 -->
+                <Border x:Name="SourcePanel" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
+                        CornerRadius="6" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Local">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Top" Height="50" Padding="14,0,10,0" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
+                            <DockPanel>
+                                <Button x:Name="CloseSourceButton" DockPanel.Dock="Right" TabIndex="2" Command="{Binding ToggleSourcePanelCommand}" Padding="8,5"
+                                        VerticalAlignment="Center" AutomationProperties.Name="關閉來源" ToolTip="Esc">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path Style="{StaticResource Icon}" Data="{StaticResource CloseIcon}" Width="12" Height="12" />
+                                        <TextBlock x:Name="SourceBackText" Text="返回清單" FontSize="13" Margin="7,0,0,0" Visibility="Collapsed" />
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Text="資料來源" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Border}" BorderThickness="0,1,0,0" Padding="14,10">
+                            <TextBlock Text="右側數字為已選檔案數 / 總數" Style="{StaticResource MutedText}" FontSize="12" TextWrapping="Wrap" />
+                        </Border>
+                        <TreeView x:Name="SourceTree" TabIndex="1" ItemsSource="{Binding Selection.Nodes}" ItemContainerStyle="{StaticResource SourceTreeItem}"
+                                  Background="Transparent" BorderThickness="0" Padding="4,6" PreviewKeyDown="OnTreeKeyDown"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True"
+                                  AutomationProperties.Name="資料來源">
+                            <TreeView.ItemTemplate>
+                                <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                                    <DockPanel Background="Transparent">
+                                        <CheckBox DockPanel.Dock="Left" Focusable="False" VerticalAlignment="Center" Margin="0,0,8,0"
+                                                  IsChecked="{Binding IsChecked, Mode=OneWay}" Command="{Binding ToggleCommand}"
+                                                  AutomationProperties.Name="{Binding Name}" />
+                                        <Border x:Name="Badge" DockPanel.Dock="Right" Background="{DynamicResource NeutralFill}" CornerRadius="4" Padding="6,1" Margin="6,0,2,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding CountText}" FontSize="12" Foreground="{DynamicResource NeutralText}" />
+                                        </Border>
+                                        <TextBlock Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Name}" />
+                                    </DockPanel>
+                                    <HierarchicalDataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding ShowCount}" Value="False">
+                                            <Setter TargetName="Badge" Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </HierarchicalDataTemplate.Triggers>
+                                </HierarchicalDataTemplate>
+                            </TreeView.ItemTemplate>
+                        </TreeView>
+                    </DockPanel>
+                </Border>
+
                 <!-- 清單。明細覆蓋時只隱藏，保留選取與捲動位置。 -->
-                <Border x:Name="ListPanel" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
+                <Border x:Name="ListPanel" Grid.Column="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
                         CornerRadius="6" KeyboardNavigation.TabNavigation="Local">
                     <Grid>
                         <Grid.RowDefinitions>
@@ -56,6 +120,48 @@
                         </Grid.RowDefinitions>
 
                         <TabControl x:Name="Tabs" SelectedIndex="{Binding TabIndex}" TabIndex="1" Background="Transparent" BorderThickness="0">
+                            <!-- 篩選標籤，兩個頁籤共用 -->
+                            <TabControl.Tag>
+                                <Border x:Name="FilterBar" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1" Padding="14,5" MinHeight="42">
+                                    <DockPanel>
+                                        <Path DockPanel.Dock="Left" Style="{StaticResource Icon}" Data="{StaticResource FilterIcon}" Stroke="{DynamicResource Muted}" Width="14" Height="14" Margin="0,0,10,0" />
+                                        <Button x:Name="ClearFilterButton" DockPanel.Dock="Right" Content="清除篩選" Command="{Binding Selection.ClearFilterCommand}"
+                                                Click="OnFilterClick" Padding="9,4" FontSize="13" Margin="8,0,0,0" VerticalAlignment="Center" TabIndex="2">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Selection.Scope.IsAll}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+                                        <Grid>
+                                            <TextBlock x:Name="ScopeText" Text="{Binding Selection.ScopeText}" Style="{StaticResource MutedText}" />
+                                            <ScrollViewer MaxHeight="68" VerticalScrollBarVisibility="Auto" Focusable="False" VerticalAlignment="Center">
+                                                <ItemsControl x:Name="Chips" ItemsSource="{Binding Selection.Chips}" Focusable="False" AutomationProperties.Name="篩選來源">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Button Command="{Binding RemoveCommand}" Click="OnFilterClick" Padding="8,3" Margin="3" MaxWidth="340"
+                                                                    Background="{DynamicResource Selection}" Foreground="{DynamicResource SelectionText}"
+                                                                    AutomationProperties.Name="{Binding RemoveText}" ToolTip="{Binding RemoveText}">
+                                                                <DockPanel>
+                                                                    <Path DockPanel.Dock="Right" Style="{StaticResource Icon}" Data="{StaticResource CloseIcon}" Width="9" Height="9" Margin="7,0,0,0" />
+                                                                    <TextBlock Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                                                </DockPanel>
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                        </Grid>
+                                    </DockPanel>
+                                </Border>
+                            </TabControl.Tag>
                             <TabItem AutomationProperties.Name="{Binding RequestCount, StringFormat=請求 {0} 筆}">
                                 <TabItem.Header>
                                     <StackPanel Orientation="Horizontal">
@@ -75,7 +181,12 @@
                                                     <DataTemplate><TextBlock Style="{StaticResource MonoCell}" Text="{Binding Time}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>
                                             </GridViewColumn>
-                                            <GridViewColumn Header="方法" Width="76">
+                                            <GridViewColumn Header="主機" Width="110">
+                                                <GridViewColumn.CellTemplate>
+                                                    <DataTemplate><TextBlock Style="{StaticResource Cell}" Text="{Binding Host}" ToolTip="{Binding Host}" /></DataTemplate>
+                                                </GridViewColumn.CellTemplate>
+                                            </GridViewColumn>
+                                            <GridViewColumn Header="方法" Width="70">
                                                 <GridViewColumn.CellTemplate>
                                                     <DataTemplate><TextBlock Style="{StaticResource MonoCell}" Text="{Binding Method}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>
@@ -85,15 +196,10 @@
                                                     <DataTemplate><TextBlock Style="{StaticResource MonoCell}" Text="{Binding Path}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>
                                             </GridViewColumn>
-                                            <GridViewColumn Header="狀態" Width="78" CellTemplate="{StaticResource StatusBadge}" />
+                                            <GridViewColumn Header="HTTP 狀態" Width="92" CellTemplate="{StaticResource StatusBadge}" />
                                             <GridViewColumn Header="耗時 (ms)" Width="92" HeaderContainerStyle="{StaticResource RightHeader}">
                                                 <GridViewColumn.CellTemplate>
                                                     <DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Duration}" /></DataTemplate>
-                                                </GridViewColumn.CellTemplate>
-                                            </GridViewColumn>
-                                            <GridViewColumn Header="來源" Width="140">
-                                                <GridViewColumn.CellTemplate>
-                                                    <DataTemplate><TextBlock Style="{StaticResource Cell}" Margin="10,0,2,0" Text="{Binding Source}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>
                                             </GridViewColumn>
                                             <GridViewColumn Header="行號" Width="84" HeaderContainerStyle="{StaticResource RightHeader}">
@@ -118,7 +224,12 @@
                                           AutomationProperties.Name="解析問題清單" PreviewKeyDown="OnListKeyDown" PreviewMouseLeftButtonUp="OnListClick">
                                     <ListView.View>
                                         <GridView AllowsColumnReorder="False">
-                                            <GridViewColumn Header="來源" Width="200">
+                                            <GridViewColumn Header="主機" Width="130">
+                                                <GridViewColumn.CellTemplate>
+                                                    <DataTemplate><TextBlock Style="{StaticResource Cell}" Text="{Binding Host}" ToolTip="{Binding Host}" /></DataTemplate>
+                                                </GridViewColumn.CellTemplate>
+                                            </GridViewColumn>
+                                            <GridViewColumn Header="檔案" Width="180">
                                                 <GridViewColumn.CellTemplate>
                                                     <DataTemplate><TextBlock Style="{StaticResource Cell}" Text="{Binding Source}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>
@@ -128,12 +239,12 @@
                                                     <DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Line}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>
                                             </GridViewColumn>
-                                            <GridViewColumn Header="問題" Width="220">
+                                            <GridViewColumn Header="問題" Width="180">
                                                 <GridViewColumn.CellTemplate>
                                                     <DataTemplate><TextBlock Style="{StaticResource Cell}" Margin="10,0,2,0" Text="{Binding Problem}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>
                                             </GridViewColumn>
-                                            <GridViewColumn Header="相關欄位" Width="180">
+                                            <GridViewColumn Header="相關欄位" Width="150">
                                                 <GridViewColumn.CellTemplate>
                                                     <DataTemplate><TextBlock Style="{StaticResource MonoCell}" Text="{Binding Field}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>
@@ -144,12 +255,7 @@
                             </TabItem>
                         </TabControl>
 
-                        <!-- 來源與頁籤同一列，但先於頁籤取得焦點。 -->
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Height="49" Margin="0,0,14,0">
-                            <Label Content="來源" Target="{Binding ElementName=SourceBox}" Foreground="{DynamicResource Muted}" FontSize="13" VerticalAlignment="Center" />
-                            <ComboBox x:Name="SourceBox" TabIndex="0" Width="180" VerticalAlignment="Center" Padding="8,5" FontSize="13"
-                                      AutomationProperties.Name="來源" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" DisplayMemberPath="Name" />
-                        </StackPanel>
+                        <TextBlock Text="{Binding SortText}" Style="{StaticResource MutedText}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,16,14,0" />
 
                         <!-- 載入、失敗與無資料 -->
                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
@@ -180,12 +286,12 @@
                     </Grid>
                 </Border>
 
-                <GridSplitter x:Name="Splitter" Grid.Column="1" Width="14" HorizontalAlignment="Center" Background="Transparent"
+                <GridSplitter x:Name="Splitter" Grid.Column="2" Width="14" HorizontalAlignment="Center" Background="Transparent"
                               ResizeBehavior="PreviousAndNext" KeyboardIncrement="20" FocusVisualStyle="{StaticResource InnerFocusRing}"
                               AutomationProperties.Name="調整明細寬度" Visibility="Collapsed" />
 
                 <!-- 明細 -->
-                <Border x:Name="DetailPanel" Grid.Column="2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
+                <Border x:Name="DetailPanel" Grid.Column="3" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1"
                         CornerRadius="6" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Local">
                     <DockPanel>
                         <Border DockPanel.Dock="Top" Height="50" Padding="16,0,10,0" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1">
