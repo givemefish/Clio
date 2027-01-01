@@ -1,0 +1,140 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Clio.Application;
+using Clio.Demo;
+using Clio.Presentation;
+namespace Clio.Desktop.Tests;
+
+public class Independent
+{
+    sealed class Prepare(Func<SourceRequest, LogSource[]> get) : ISourcePreparer
+    {
+        public Task<SourcePreparation> PrepareAsync(SourceRequest r, CancellationToken token) =>
+           Task.FromResult(new SourcePreparation(get(r), [], true));
+    }
+    sealed class ProgressProbe(Action<ImportProgress> fn) : IProgress<ImportProgress> { public void Report(ImportProgress p) => fn(p); }
+    static DemoBackend Demo() => new((_, _) => Task.CompletedTask);
+    static LogSource Src(int n, string full, string preview) => new(n, n - 1, "a.log", full, preview, SourceAttribution.Unknown);
+    static async Task<PreparationViewModel> Pre(Func<SourceRequest, LogSource[]> get)
+    {
+        var demo = Demo();
+        var shell = new ShellViewModel(new FakePicker(), new Prepare(get), demo, demo);
+        await shell.DropAsync(["demo"]);
+        return shell.Preparation!;
+    }
+    [Fact]
+    public async Task Casing()
+    {
+        var p = await Pre(r => [Src(1, r.Recursive ? @"C:\Logs\A.log" : @"c:\logs\a.LOG", "A.log")]);
+        p.Rows[0].Host = "WEB09"; p.Recursive = false;
+        Assert.Equal("WEB09", p.Rows[0].Host);
+    }
+    [Fact]
+    public async Task SameRelativeTwoRoots()
+    {
+        var p = await Pre(_ => [Src(1, @"C:\A\Logs\a.log", @"Logs\a.log"), Src(2, @"D:\B\Logs\a.log", @"Logs\a.log")]);
+        p.Rows[0].Host = "WEB01"; p.Rows[1].Host = "WEB02"; p.SaveRules = true;
+        Assert.Equal(2, p.Rules.Count);
+    }
+    [Fact]
+    public async Task CancelAtLastReport()
+    {
+        var demo = Demo(); using var cts = new CancellationTokenSource();
+        var pre = await demo.PrepareAsync(new([DemoPath.Create(DemoScenario.MultiHost, true)]), default);
+        var request = new ImportRequest(pre.Sources, [new FolderRule(@"Logs\Production\WEB02\W3SVC1", "Production", "WEB05", "W3SVC1")]);
+        var result = await demo.ImportAsync(request, new ProgressProbe(p => { if (p.CompletedFiles == p.TotalFiles) cts.Cancel(); }), cts.Token);
+        Assert.True(cts.IsCancellationRequested);
+        Assert.True(result is ImportOutcome.Canceled && demo.SavedRules.Count == 0, $"result={result.GetType().Name}, rules={demo.SavedRules.Count}");
+    }
+    [Fact]
+    public Task Conflict() => UiThread.Run(async () =>
+    {
+        using var ui = new TestWindow(1360, 820); await ui.Open(DemoScenario.Variants);
+        var p = ui.Shell.Preparation!; p.Rows[3].Host = "WEB09"; await TestWindow.Idle();
+        ui.Capture("conflict-on");
+        Assert.Contains("衝突", p.Rows[3].Evidence);
+        ui.Find<CheckBox>("DetectHostsBox").IsChecked = false; await TestWindow.Idle();
+        ui.Capture("conflict-off"); var before = p.Rows[3].Evidence;
+        ui.Shell.StartImportCommand.Execute(); await TestWindow.Idle();
+        var e = ui.Shell.Explorer!; e.SelectedRequest = e.Requests.Single(r => r.Path == "/mixed");
+        e.OpenDetailCommand.Execute(); await TestWindow.Idle(); ui.Capture("mixed");
+        var evidence = e.Detail!.Row.Location.Single(x => x.Name == "辨識依據").Value;
+        Assert.Equal("WEB09", e.Detail.Row.Host);
+        Assert.True(evidence.Contains("衝突") && before.Contains("衝突"), $"preview={before}, detail={evidence}");
+    });
+    [Theory]
+    [InlineData(560, 480)]
+    [InlineData(1024, 700)]
+    public Task TableHeight(int w, int h) => UiThread.Run(async () =>
+    {
+        using var ui = new TestWindow(w, h);
+        await ui.Open(DemoScenario.MultiHost, true);
+        var rows = ui.Find<ItemsControl>("PreparedRows");
+        var table = ui.Find<ScrollViewer>("TableScroll");
+        var orig = rows.ActualHeight;
+        ui.Shell.Preparation!.Rows[3].Host = "WEB05";
+        ui.Find<CheckBox>("SaveRulesBox").IsChecked = true; await TestWindow.Idle();
+        ui.Capture($"table-{w}");
+        var metric = $"height before {orig}, after {rows.ActualHeight}, table viewport {table.ViewportHeight}, rows {rows.Items.Count}";
+        Assert.True(rows.ActualHeight > 0 && table.ViewportHeight > 36, metric);
+    });
+    [Fact]
+    public Task RootFolderRule() => UiThread.Run(async () =>
+    {
+        using var ui = new TestWindow(1360, 820); await ui.Open(DemoScenario.MultiHost, true);
+        var p = ui.Shell.Preparation!; p.Recursive = false; await TestWindow.Idle();
+        var row = Assert.Single(p.Rows); Assert.Equal("backup.log", row.Path);
+        row.Host = "WEB09"; p.SaveRules = true; await TestWindow.Idle();
+        ui.Capture("backup");
+        Assert.Single(p.Rules);
+    });
+    [Fact]
+    public Task AllSubsets() => UiThread.Run(async () =>
+    {
+        using var ui = new TestWindow(1360, 820); await ui.Import(DemoScenario.MultiHost);
+        var e = ui.Shell.Explorer!; var sel = e.Selection;
+        var files = sel.Root.Children.SelectMany(env => env.Children).SelectMany(h => h.Children).SelectMany(s => s.Children).OrderBy(f => f.Ids[0]).ToArray();
+        Assert.Equal(7, files.Length);
+        var req = e.Requests.Select(r => r.Key).ToList(); e.Tab = ExplorerTab.Issues;
+        var bad = e.Issues.Select(r => r.Key).ToList();
+        Assert.Equal(18, req.Count); Assert.Equal(4, bad.Count);
+        for (int mask = 0; mask < 128; mask++)
+        {
+            bool Chosen(int i) => (mask & (1 << (i - 1))) != 0;
+            foreach (var f in files) if (f.IsChecked != Chosen(f.Ids[0])) f.ToggleCommand.Execute();
+            var r = req.Where(x => Chosen(x.SourceId)).ToArray(); var b = bad.Where(x => Chosen(x.SourceId)).ToArray();
+            Assert.Equal(r.Length, e.RequestCount); Assert.Equal(b.Length, e.IssueCount);
+            Assert.Equal(b, e.Issues.Select(x => x.Key));
+            e.Tab = ExplorerTab.Requests; Assert.Equal(r, e.Requests.Select(x => x.Key));
+            Assert.Equal(mask == 0, sel.Scope.IsNone); Assert.Equal(mask == 127, sel.Scope.IsAll); e.Tab = ExplorerTab.Issues;
+        }
+    });
+    [Fact]
+    public Task ThreePanels() => UiThread.Run(async () =>
+    {
+        using var ui = new TestWindow(1600, 820, queries: d => new LongPathQueries(d)); await ui.Import(DemoScenario.MultiHost);
+        var e = ui.Shell.Explorer!; e.SelectedRequest = e.Requests[0]; e.OpenDetailCommand.Execute(); await TestWindow.Idle();
+        var split = ui.Find<GridSplitter>("Splitter"); var ps = PresentationSource.FromVisual(split)!;
+        for (int k = 0; k < 16; k++)
+        {
+            foreach (var ev in new[] { Keyboard.KeyDownEvent, Keyboard.KeyUpEvent })
+                split.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, ps, 0, Key.Left) { RoutedEvent = ev });
+            await TestWindow.Idle();
+        }
+        var panel = ui.Find<Border>("DetailPanel"); var orig = panel.ActualWidth; Assert.True(orig > 500, $"detail {orig}"); var content = (FrameworkElement)ui.Window.Content;
+        foreach (var w in new[] { 1131, 1130, 1024, 1131, 1360, 1600 })
+        {
+            ui.Window.Width = w; await TestWindow.Idle();
+            Assert.Equal(w >= 1131, split.IsVisible);
+            Assert.True(panel.IsVisible);
+            if (w >= 1131) { e.IsSourcePanelOpen = false; await TestWindow.Idle(); Assert.True(panel.TranslatePoint(new Point(panel.ActualWidth, 0), content).X <= content.ActualWidth); e.IsSourcePanelOpen = true; await TestWindow.Idle(); }
+            Assert.True(panel.TranslatePoint(new Point(panel.ActualWidth, 0), content).X <= content.ActualWidth);
+            Assert.True(ui.Find<Button>("CloseDetailButton").IsVisible);
+            var scroll = ui.Find<ScrollViewer>("DetailScroll"); scroll.ScrollToEnd(); await TestWindow.Idle();
+            Assert.Equal(scroll.ScrollableHeight, scroll.VerticalOffset, 1);
+        }
+        Assert.Equal(orig, panel.ActualWidth, 1);
+        e.CloseDetailCommand.Execute(); await TestWindow.Idle(); Assert.Null(e.Detail);
+    });
+}

@@ -2,11 +2,20 @@
 
 **交付目標**　維運人員能透過合成資料體驗匯入、取消、查看請求與排查解析問題。這張任務先確認操作方式，使用 [A 版操作設計](../design/002-ux.md)。開始前閱讀 [002 總覽](002.md) 及[元件責任與契約](../design/002-architecture.md)。
 
+## PR #4 修正與複驗
+
+**目前優先處理 [PR #4 驗收報告](../reviews/002a-pr-4.md) 的 R1–R5。** 請在同一 PR 補修正與回歸測試，列出新的受驗提交。保留原測試，以下項目只需合成資料。
+
+1. R1 先處理最後一次回報後、發布前的取消。驗證原工作階段和既有規則不變，發布後取消仍維持完成。
+2. R2–R4 修正已知衝突、資料夾識別和手動值保留。保留未指定與手動清空的區別，涵蓋根目錄、跨根同名相對路徑及 Windows 大小寫。若調整契約，同步更新交付說明。
+3. R5 在 560 × 480 顯示規則及略過項時保留可操作的表格，另驗證 1024 × 700 和 1360 × 820。附實際截圖及鍵盤步驟。
+4. 重跑方案及[獨立補測](../reviews/002a-pr-4-probe.cs.txt)，保留所有來源組合及 PR #3 縮窗回歸。若契約變動，更新測試替身的建構方式並維持斷言。交付成功、失敗、略過數與未驗證項目。
+
 ## 交接順序
 
 [PR #2](https://github.com/givemefish/Clio/pull/2) 的範圍依[原版任務書](https://github.com/givemefish/Clio/blob/d9c0adca66124adaf70fd5523bc54bebda966a75/docs/tasks/002a-shell.md)判定。[PR #3 的 R1 已通過複驗](../reviews/002a-pr-3-retest.md)。下一份 PR 以含此修正的版本為基準。保留兩組縮窗和覆蓋模式回歸測試，並在來源樹開啟與收合時重驗關閉按鈕、捲軸與焦點。Windows 125% 實機操作仍待補驗，請將實機和模擬結果分開列明。
 
-**本次交付 002A 多主機增補**，標明 A6–A10，並回歸 A1–A5。沿用 [PR #2 的專案與契約](https://github.com/givemefish/Clio/blob/70b62dbccdf0330b8ce085c95b835d39931ca009/docs/deliveries/002a/README.md)，不重建空殼。
+**002A 多主機增補範圍**，標明 A6–A10，並回歸 A1–A5。沿用 [PR #2 的專案與契約](https://github.com/givemefish/Clio/blob/70b62dbccdf0330b8ce085c95b835d39931ca009/docs/deliveries/002a/README.md)，不重建空殼。
 
 1. 先在 Clio.Application 定義來源歸屬、辨識依據、待確認清單及來源 ID 集合，擴充 Clio.Demo 的合成資料 M。保留 A、B 範例。
 2. 在 Clio.Presentation 共用一份選取狀態，測試三態、標籤、計數、分頁與晚到回應。Clio.Desktop 接上確認表格、可收合樹、主機欄及來源明細。
