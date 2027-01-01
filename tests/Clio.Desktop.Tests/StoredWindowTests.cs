@@ -106,6 +106,16 @@ public partial class MainWindowTests
 
         await ui.Press(Key.Up);
         Assert.Equal("2026-08-02 03:00:00", row.Time);
+
+        // 滑鼠展開選單後以鍵盤選擇，Esc 只關閉選單。
+        await ui.Click(box);
+        Assert.True(box.IsDropDownOpen);
+        await ui.Press(Key.Down);
+        await ui.Press(Key.Enter);
+        Assert.Equal((false, "2026-08-01 19:00:00"), (box.IsDropDownOpen, row.Time));
+        await ui.Click(box);
+        await ui.Press(Key.Escape);
+        Assert.False(box.IsDropDownOpen);
     });
 
     [Fact]

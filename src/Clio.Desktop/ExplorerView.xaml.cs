@@ -142,9 +142,7 @@ public partial class ExplorerView : UserControl
         }
         else if (e.PropertyName is nameof(ExplorerViewModel.Requests) or nameof(ExplorerViewModel.Issues))
         {
-            // 等清單取得新的資料列，在畫面更新前捲動。
-            var list = e.PropertyName == nameof(ExplorerViewModel.Issues) ? IssueList : RequestList;
-            Dispatcher.BeginInvoke(DispatcherPriority.DataBind, () => ShowTop(list));
+            ResetScroll(e.PropertyName == nameof(ExplorerViewModel.Issues) ? IssueList : RequestList);
         }
     }
 
@@ -282,26 +280,32 @@ public partial class ExplorerView : UserControl
     }
 
     /// <summary>
-    /// 曾捲動的清單換成新的一頁後，若焦點在翻頁按鈕，WPF 會停在新頁的末端。先完成配置，再回到第一列。
+    /// 換頁時先清空清單。若原本曾捲動，WPF 的虛擬化面板會記成「停在末端」，下一頁便從最後一列開始。
+    /// 重新指定 ScrollOwner 會清除這項記錄，新的一頁固定從第一列開始。
     /// </summary>
-    private static void ShowTop(ListView list)
+    private static void ResetScroll(ListView list)
     {
-        if (FindScroll(list) is { } scroll)
+        // 尚未顯示過的頁籤還沒有面板。
+        if (FindPanel(list) is { ScrollOwner: { } owner } panel)
         {
-            list.UpdateLayout();
-            scroll.ScrollToTop();
+            panel.ScrollOwner = null;
+            panel.ScrollOwner = owner;
+            owner.InvalidateScrollInfo();
         }
     }
 
-    /// <summary>尚未顯示過的頁籤還沒有捲動區。</summary>
-    private static ScrollViewer? FindScroll(DependencyObject node)
+    private static VirtualizingStackPanel? FindPanel(DependencyObject node)
     {
-        while (node is not ScrollViewer && VisualTreeHelper.GetChildrenCount(node) > 0)
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
         {
-            node = VisualTreeHelper.GetChild(node, 0);
+            var child = VisualTreeHelper.GetChild(node, i);
+            if ((child as VirtualizingStackPanel ?? FindPanel(child)) is { } found)
+            {
+                return found;
+            }
         }
 
-        return node as ScrollViewer;
+        return null;
     }
 
     private void OnListKeyDown(object sender, KeyEventArgs e)

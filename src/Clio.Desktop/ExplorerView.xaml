@@ -58,8 +58,7 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="顯示時間" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
                     <ComboBox x:Name="TimeZoneBox" ItemsSource="{Binding TimeZone.Options}" SelectedIndex="{Binding TimeZone.SelectedIndex}"
-                              AutomationProperties.Name="顯示時間的時區" FocusVisualStyle="{StaticResource FocusRing}"
-                              MinWidth="130" Padding="9,5" FontSize="13" VerticalContentAlignment="Center" />
+                              AutomationProperties.Name="顯示時間的時區" MinWidth="140" FontSize="13" />
                 </StackPanel>
             </WrapPanel>
 
