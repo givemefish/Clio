@@ -80,7 +80,7 @@ public class MainWindowTests
         ui.Find<ComboBox>("SourceBox").SelectedIndex = 2;
         await TestWindow.Idle();
         Assert.Equal(("1", "2"), (ui.Find<TextBlock>("RequestCountText").Text, ui.Find<TextBlock>("IssueCountText").Text));
-        Assert.Equal("500", ((RequestRowViewModel)Assert.Single(ui.Find<ListView>("RequestList").Items)).Status);
+        Assert.Equal("500", ((RequestRowViewModel)Assert.Single(ui.Find<ListView>("RequestList").Items)!).Status);
         ui.Capture("05-source-b-1360x820");
 
         // 取代工作階段後，來源選單回到全部來源。
