@@ -81,8 +81,7 @@ public partial class MainWindowTests
         ui.Find<Button>("SourceButton").Focus();
         await ui.Press(Key.Enter);
         Assert.True(ui.Find<Border>("SourcePanel").IsVisible);
-        await ui.Press(Key.Tab);
-        Assert.Equal("Tree:全部來源", TestWindow.Focused);
+        await ui.Move(Key.Tab, "Tree:全部來源");
 
         // 取消 A.log 後只剩 B.log。
         await ui.Move(Key.Down, "Tree:A.log");
@@ -182,14 +181,14 @@ public partial class MainWindowTests
         ui.Find<Button>("OpenFilesButton").Focus();
 
         var order = new List<string> { TestWindow.Focused };
-        for (var i = 0; i < 9; i++)
+        for (var i = 0; i < 10; i++)
         {
             await ui.Press(Key.Tab);
             order.Add(TestWindow.Focused);
         }
 
         Assert.Equal(
-            ["OpenFilesButton", "OpenFolderButton", "SourceButton", "SelectedTab", "Paging.log:202",
+            ["OpenFilesButton", "OpenFolderButton", "SourceButton", "TimeZoneBox", "SelectedTab", "Paging.log:202",
              "PreviousButton", "NextButton", "Splitter", "CloseDetailButton", "DetailScroll"],
             order);
     });

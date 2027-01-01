@@ -16,6 +16,9 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Clio.Desktop/Clio.Desktop.csproj" />
+    <ProjectReference Include="../../src/Clio.Storage/Clio.Storage.csproj" />
+    <Compile Include="../Clio.Storage.Tests/SampleData.cs" Link="SampleData.cs" />
+    <Compile Include="../Clio.Presentation.Tests/StoredSamples.cs" Link="StoredSamples.cs" />
     <Using Include="Xunit" />
   </ItemGroup>
 

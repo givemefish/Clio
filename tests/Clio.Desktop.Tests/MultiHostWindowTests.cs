@@ -156,7 +156,7 @@ public partial class MainWindowTests
     {
         using var ui = new TestWindow(1360, 820);
         await ui.Import(DemoScenario.MultiHost);
-        ui.Find<Button>("SourceButton").Focus();
+        ui.Find<ComboBox>("TimeZoneBox").Focus();
         await ui.Press(Key.Tab);
         Assert.Equal("Tree:全部來源", TestWindow.Focused);
         await ui.Press(Key.Space);
@@ -193,7 +193,7 @@ public partial class MainWindowTests
         await ui.Press(Key.LeftShift, Key.Tab);
         Assert.Equal("Tree:u_ex260801.log", TestWindow.Focused);
         await ui.Press(Key.LeftShift, Key.Tab);
-        Assert.Equal("SourceButton", TestWindow.Focused);
+        Assert.Equal("TimeZoneBox", TestWindow.Focused);
     });
 
     [Fact]

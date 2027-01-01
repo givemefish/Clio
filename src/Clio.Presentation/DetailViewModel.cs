@@ -41,6 +41,14 @@ public sealed class DetailViewModel : ObservableObject
         Content = content;
     }
 
+    internal void ShowTime(TimeZoneInfo zone)
+    {
+        if (_content is RequestDetailContent content)
+        {
+            Content = content.In(zone);
+        }
+    }
+
     internal void Fail(string message, bool canRetry)
     {
         Message = message;
@@ -73,4 +81,6 @@ public sealed class RequestDetailContent(RequestDetail detail, RequestRowViewMod
 
     public IReadOnlyList<FieldLine> Fields { get; } =
         [.. detail.Fields.Select(f => new FieldLine(f.Name, f.Value ?? DisplayText.Masked))];
+
+    internal RequestDetailContent In(TimeZoneInfo zone) => new(detail, Row, zone);
 }

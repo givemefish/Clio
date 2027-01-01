@@ -45,7 +45,7 @@ public sealed class ShellViewModel : ObservableObject
     private readonly ISourcePreparer _preparer;
     private readonly IImportService _importer;
     private readonly ILogQueryService _queries;
-    private readonly TimeZoneInfo _zone;
+    private readonly TimeZoneSelection _timeZone;
 
     private bool _isSelecting;
     private CancellationTokenSource? _importCancellation;
@@ -63,7 +63,7 @@ public sealed class ShellViewModel : ObservableObject
         _preparer = preparer;
         _importer = importer;
         _queries = queries;
-        _zone = zone ?? TimeZoneInfo.Local;
+        _timeZone = new(zone ?? TimeZoneInfo.Local);
 
         OpenFilesCommand = new(() => _ = SelectAsync(_picker.PickFilesAsync), () => CanOpen);
         OpenFolderCommand = new(() => _ = SelectAsync(_picker.PickFolderAsync), () => CanOpen);
@@ -232,7 +232,7 @@ public sealed class ShellViewModel : ObservableObject
         {
             case ImportOutcome.Completed completed:
                 _explorer?.Deactivate();
-                Explorer = new(_queries, completed.Session, _zone);
+                Explorer = new(_queries, completed.Session, _timeZone);
                 break;
             case ImportOutcome.Canceled:
                 Notice = new(NoticeKind.Information, "匯入已取消", "本次資料已捨棄。" + KeptText);

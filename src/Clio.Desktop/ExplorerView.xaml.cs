@@ -304,6 +304,10 @@ public partial class ExplorerView : UserControl
         });
     }
 
+    private void OnRetryPageClick(object sender, RoutedEventArgs e) =>
+        // 重試後按鈕會消失，由清單接住焦點。
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, FocusList);
+
     private void OnListSizeChanged(object sender, SizeChangedEventArgs e)
     {
         // GridView 沒有比例寬度，由路徑欄吸收剩餘空間。過窄時改為水平捲動。
