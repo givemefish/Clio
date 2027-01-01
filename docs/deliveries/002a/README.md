@@ -85,3 +85,17 @@ dotnet run --project src/Clio.Desktop -c Release
 - 右欄寬度上限改為「可用寬度 − 清單最小 480 − 分隔線 14」，視窗寬度變動時重新計算。調整過的寬度會保留，空間恢復時還原。
 - 視窗寬度 1100 DIP 以上時，明細至少有 550 DIP 可用，並排一定放得下。低於 1100 DIP 沿用原本的覆蓋模式。
 - 回歸測試為 `R1_widened_detail_stays_usable_after_the_window_shrinks`（1360 → 1120、1600 → 1360）與 `R1_widened_detail_survives_the_covering_layout`（1360 → 1024 → 1120 → 1360），以系統滑鼠輸入點選關閉按鈕，並核對 Esc、選取與焦點。1600 DIP 的案例需要至少同寬的螢幕。
+
+![視窗從 1360 縮至 1120 DIP 後，關閉按鈕與捲軸完整可見](16-widened-1360-to-1120x820.png)
+
+另一組尺寸：[1600 縮至 1360 DIP](16-widened-1600-to-1360x820.png)。調寬後、縮小前：[1360](15-widened-1360x820.png)、[1600](15-widened-1600x820.png)。
+
+### GitHub Actions 執行紀錄
+
+| 項目 | 內容 |
+| --- | --- |
+| 日期與目的 | 2027-01-01，驗證 R1 修正 |
+| 分支與提交 | `claude/project-thread-5vqd0f`，`9b48334` |
+| 執行連結 | [53119795510](https://github.com/givemefish/Clio/actions/runs/53119795510)，限時 5 分鐘 |
+| 結果 | Presentation 通過 30、Desktop 通過 18，失敗與略過皆為 0 |
+| 額度 | 執行 78 秒。無法查詢帳戶免費餘額，專案負責人已在執行前同意這一次。計費資料尚未結算，依執行時間估算為 Windows 2 分鐘 |
