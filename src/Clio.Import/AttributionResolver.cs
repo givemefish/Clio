@@ -1,0 +1,89 @@
+using Clio.Application;
+
+namespace Clio.Import;
+
+/// <summary>依固定優先順序判定主機與站台。不使用 <c>c-ip</c>、<c>cs-host</c> 或轉送標頭，也不查詢網路。</summary>
+internal static class AttributionResolver
+{
+    /// <summary>匯入前的推估：s-computername → 資料夾規則 → UNC → s-ip 對照 → 未指定。</summary>
+    public static SourceAttribution Resolve(LogSource source, SourceObserver seen, SourceRules rules)
+    {
+        var rule = rules.Folders.LastOrDefault(r => r.Folder.Equals(source.Folder, StringComparison.OrdinalIgnoreCase));
+        var (host, evidence, conflict) = source.DetectHost ? ResolveHost(source.FullPath, seen, rule?.Host) : (null, HostEvidence.None, false);
+        // 站台：s-sitename → 直屬 W3SVC 資料夾 → 未指定。規則只填補原本未指定的站台。
+        var site = seen.Site.HasConflict ? null : seen.Site.First ?? SiteFolder(source.Folder) ?? rule?.Site;
+        return new(rule?.Environment, host, site, evidence, conflict, seen.Site.HasConflict);
+    }
+
+    /// <summary>
+    /// 讀完整個檔案後核對使用者確認過的歸屬。手動值優先，只補上衝突標記。
+    /// 其餘只由相同或更強的依據取代，同一依據互相矛盾時改為未指定。
+    /// </summary>
+    public static SourceAttribution Confirm(LogSource source, SourceObserver seen)
+    {
+        var confirmed = source.Attribution;
+        var (host, evidence, conflict) = ResolveHost(source.FullPath, seen, ruleHost: null);
+
+        // 已採用資料夾規則或 UNC 時，較弱的 s-ip 對照不參與判斷，包含它的衝突。
+        var relevant = conflict ? seen.Computer.HasConflict || confirmed.Evidence >= HostEvidence.ServerIpMap : evidence <= confirmed.Evidence;
+        if (confirmed.Evidence == HostEvidence.Manual || !source.DetectHost)
+        {
+            confirmed = confirmed with { HasConflict = confirmed.HasConflict || conflict };
+        }
+        else if (relevant)
+        {
+            confirmed = confirmed with { Host = host, Evidence = evidence, HasConflict = conflict };
+        }
+
+        return confirmed with
+        {
+            Site = source.IsSiteManual ? confirmed.Site : seen.Site.HasConflict ? null : seen.Site.First ?? confirmed.Site,
+            HasSiteConflict = confirmed.HasSiteConflict || seen.Site.HasConflict,
+        };
+    }
+
+    private static (string? Host, HostEvidence Evidence, bool HasConflict) ResolveHost(string fullPath, SourceObserver seen, string? ruleHost)
+    {
+        if (seen.Computer.First is { } computer)
+        {
+            return seen.Computer.HasConflict ? (null, HostEvidence.None, true) : (computer, HostEvidence.ComputerName, false);
+        }
+
+        if (ruleHost is not null)
+        {
+            return (ruleHost, HostEvidence.FolderRule, false);
+        }
+
+        if (UncServer(fullPath) is { } server)
+        {
+            return (server, HostEvidence.UncServer, false);
+        }
+
+        return seen.MappedHost.HasConflict ? (null, HostEvidence.None, true)
+            : seen.MappedHost.First is { } mapped ? (mapped, HostEvidence.ServerIpMap, false)
+            : (null, HostEvidence.None, false);
+    }
+
+    /// <summary><c>\\伺服器\共用</c> 的伺服器名稱。<c>\\?\</c> 與 <c>\\.\</c> 是本機裝置路徑，不是伺服器。</summary>
+    internal static string? UncServer(string path)
+    {
+        if (!path.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var server = path[2..].Split('\\', 2)[0];
+        return server is "" or "?" or "." ? null : server;
+    }
+
+    /// <summary>檔案直屬的 <c>W3SVC數字</c> 資料夾。</summary>
+    internal static string? SiteFolder(string folder)
+    {
+        var name = folder[(folder.LastIndexOfAny(['\\', '/']) + 1)..];
+        return name.Length > 5
+            && name.StartsWith("W3SVC", StringComparison.OrdinalIgnoreCase)
+            && !name.AsSpan(5).ContainsAnyExceptInRange('0', '9')
+            ? name
+            : null;
+    }
+}

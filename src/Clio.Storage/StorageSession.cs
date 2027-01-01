@@ -151,6 +151,16 @@ internal sealed class StorageSession
     {
         await _closing.CancelAsync().ConfigureAwait(false);
         await _idle.Task.ConfigureAwait(false);
+        try
+        {
+            // 資料庫隨即刪除，關閉時不需把 WAL 併回主檔。匯入大量資料後取消可省下大部分等待。
+            _keepOpen.Execute(Sql.SkipCheckpoint, CancellationToken.None);
+        }
+        catch (DuckDBException)
+        {
+            // 只影響關閉速度。
+        }
+
         _keepOpen.Dispose();
 
         // 防毒軟體或索引服務可能短暫開啟剛建立的檔案。

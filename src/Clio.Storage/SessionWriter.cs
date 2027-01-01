@@ -187,6 +187,7 @@ internal sealed class SessionWriter(StorageSession session, IReadOnlyList<LogSou
             .AppendValue(attribution.Site)
             .AppendValue((int)attribution.Evidence)
             .AppendValue(attribution.HasConflict)
+            .AppendValue(attribution.HasSiteConflict)
             .AppendValue(counts.Requests)
             .AppendValue(counts.Issues)
             .EndRow();
@@ -195,7 +196,7 @@ internal sealed class SessionWriter(StorageSession session, IReadOnlyList<LogSou
         reader.GetInt32(0),
         reader.GetString(1),
         new(reader.GetNullableString(2), reader.GetNullableString(3), reader.GetNullableString(4),
-            (HostEvidence)reader.GetInt32(5), reader.GetBoolean(6)),
-        reader.GetInt64(7),
-        reader.GetInt64(8));
+            (HostEvidence)reader.GetInt32(5), reader.GetBoolean(6), reader.GetBoolean(7)),
+        reader.GetInt64(8),
+        reader.GetInt64(9));
 }

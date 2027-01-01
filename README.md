@@ -11,18 +11,38 @@ Clio 是一套用於排查網站問題的 IIS Log 圖形化分析工具。使用
 5. Codex 每次更新規劃、任務書或驗收文件後，將變更同步至 [givemefish/Clio](https://github.com/givemefish/Clio) 的 `main` 分支，核對遠端內容並回報提交連結。
 6. 驗收完成後依[驗收後的交接](docs/guides/acceptance-handoff.md)在對應 PR 留下結論、受驗 commit 與驗收文件連結。需修正時逐項列出問題，再接續規劃下一步。
 
-## 第一版里程碑
+7. PR 建立、驗收或複驗、合併時，更新本頁的 PR 紀錄與受影響的里程碑。記錄任務、最新結果和報告連結，同步至 GitHub。詳細驗證與歷次結果保留在 PR 和驗收報告。
 
-下表為建議順序。交給 Claude 時以當次指定的任務書為準。
+## 第一版里程碑與目前進度
 
-| 順序 | 可驗收成果 |
-| --- | --- |
-| 1 | [W3C 串流解析器與測試](docs/tasks/001-w3c-parser.md)能正確處理欄位切換、缺值與損壞的資料列。[001 複驗通過](docs/reviews/001-pr-1-retest.md)。 |
-| 2 | [WPF 匯入與請求檢視器](docs/tasks/002.md)分為 002A–E，涵蓋[操作設計](docs/design/002-ux.md)、[架構](docs/design/002-architecture.md)、多主機來源樹、DuckDB、跨檔時間排序與來源回查。 |
-| 3 | 從趨勢圖框選時段，依主機、站台、URL、狀態碼篩選並比較各主機，核對錯誤率、P95 與傳輸量。 |
-| 4 | 查閱來源、裝置、可信代理鏈與離線地理資訊，辨別推估值與未知值。 |
-| 5 | 預覽遮罩並匯出篩選結果，以相同樣本核對 CSV、Excel 與 JSON。 |
-| 6 | 執行完整排查流程、大檔效能量測、回歸測試與離線部署驗證。 |
+**目前進度為 002C 修正與複驗。** 001、002A、002B 已驗收並合併。002C 接上解析器與儲存層，完成實際匯入和取消。後續依相依條件交付，實作範圍以當次任務書為準。
+
+| 里程碑 | 驗收成果 | 進度 |
+| --- | --- | --- |
+| [001 W3C 解析器](docs/tasks/001-w3c-parser.md) | 串流解析、欄位切換、缺值、損壞資料與來源行號 | 已通過並合併 |
+| [002A WPF 與多主機介面](docs/tasks/002a-shell.md) | 來源確認、多選篩選、請求與解析問題、明細回查 | 已通過並合併 |
+| [002B DuckDB 儲存與查詢](docs/tasks/002b-storage.md) | 批次寫入、跨來源時間排序、兩類計數及分頁 | 已通過並合併 |
+| [002C 實際匯入與取消](docs/tasks/002c-import.md) | 串接解析與儲存，驗證主機辨識、取消和失敗時保留上次結果 | PR #7 需修正 |
+| [002D 請求與問題清單](docs/tasks/002d-explorer.md) | 資料庫分頁、來源篩選、時區切換與過期回應防護 | 待交付 |
+| [002E 明細與整體驗收](docs/tasks/002e-details.md) | 來源與行號回查、欄位遮罩及 Windows 全流程 | 待 C、D |
+| 003 趨勢與統計 | 選取時段，按主機、站台、URL 和狀態篩選，核對錯誤率、P95 與流量 | 已規劃 |
+| 004 來源、裝置與代理 | 判讀可信代理鏈、來源、裝置與離線地理位置 | 已規劃 |
+| 005 匯出 | 預覽遮罩，驗證 CSV、Excel 與 JSON | 已規劃 |
+| 006 效能與發布 | 跑完整流程、大檔效能、回歸測試與離線部署 | 已規劃 |
+
+[002 任務總覽](docs/tasks/002.md) · [操作設計](docs/design/002-ux.md) · [架構與資料契約](docs/design/002-architecture.md)
+
+## PR 驗收與交接紀錄
+
+| PR | 交付 | 最新結果與紀錄 |
+| --- | --- | --- |
+| [#1](https://github.com/givemefish/Clio/pull/1) | 001 W3C 解析器 | 複驗通過、已合併 · [報告](docs/reviews/001-pr-1-retest.md) |
+| [#2](https://github.com/givemefish/Clio/pull/2) | 002A 原版介面 | 已合併 · [原驗收發現明細裁切](docs/reviews/002a-pr-2.md)，由 #3 修正 |
+| [#3](https://github.com/givemefish/Clio/pull/3) | 002A 明細裁切修正 | 複驗通過、已合併 · [報告](docs/reviews/002a-pr-3-retest.md) |
+| [#4](https://github.com/givemefish/Clio/pull/4) | 002A 多主機增補 | 複驗通過、已合併 · [報告](docs/reviews/002a-pr-4-retest.md) |
+| [#5](https://github.com/givemefish/Clio/pull/5) | 002B 儲存與查詢 | 複驗通過、已合併 · [報告](docs/reviews/002b-pr-5-retest.md) |
+| [#6](https://github.com/givemefish/Clio/pull/6) | 協作與 Actions 指引 | 文件已合併 · [交接指引](docs/guides/acceptance-handoff.md) |
+| [#7](https://github.com/givemefish/Clio/pull/7) | 002C 實際匯入與取消 | 需修正 · [報告](docs/reviews/002c-pr-7.md) |
 
 ## 已確認的需求
 
