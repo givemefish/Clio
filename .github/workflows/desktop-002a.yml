@@ -1,0 +1,51 @@
+name: Clio 002A Windows verification
+on:
+  push:
+    paths-ignore: [docs/**]
+    branches: [claude/project-thread-5vqd0f]
+permissions:
+  contents: write
+concurrency:
+  group: desktop-002a
+  cancel-in-progress: true
+jobs:
+  desktop:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Select installed .NET 10 SDK
+        shell: pwsh
+        run: |
+          $sdk = dotnet --list-sdks | Where-Object { $_ -match '^10\.0\.\d+ ' } | Select-Object -Last 1
+          if (!$sdk) { throw 'No .NET 10 SDK' }
+          @{ sdk = @{version = $sdk.Split(' ')[0]} } | ConvertTo-Json | Set-Content global.json
+          dotnet --version
+      - name: Enlarge the desktop
+        shell: pwsh
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Tests
+        shell: pwsh
+        env:
+          CLIO_SCREENSHOTS: ${{ github.workspace }}\screenshots
+        run: |
+          dotnet build src/Clio.Desktop -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet test tests/Clio.Presentation.Tests -c Release
+          $first = $LASTEXITCODE
+          dotnet test tests/Clio.Desktop.Tests -c Release --blame-hang-timeout 90s
+          if ($first -or $LASTEXITCODE) { exit 1 }
+      - name: Commit screenshots
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item docs/deliveries/002a -ItemType Directory -Force | Out-Null
+          Copy-Item screenshots/1[56]-*.png docs/deliveries/002a -Force
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/deliveries/002a
+          git commit -m 'docs: 新增 002A R1 修正後截圖'
+          git push

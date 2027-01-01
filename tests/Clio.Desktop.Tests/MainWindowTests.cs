@@ -293,6 +293,7 @@ public class MainWindowTests
         ui.Window.Width = 1024;
         await TestWindow.Idle();
         Assert.False(ui.Find<Border>("ListPanel").IsVisible);
+        Assert.Equal("CloseDetailButton", TestWindow.Focused);
         AssertInside(ui, close);
         await ui.Click(close);
         Assert.Equal("A.log:3", TestWindow.Focused);

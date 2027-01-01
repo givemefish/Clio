@@ -145,10 +145,11 @@ public partial class ExplorerView : UserControl
             return;
         }
 
-        var focusWasInList = ListPanel.IsKeyboardFocusWithin;
+        // 覆蓋模式會隱藏清單與分隔線，焦點須移到仍可見的按鈕。
+        var focusWillBeHidden = ListPanel.IsKeyboardFocusWithin || Splitter.IsKeyboardFocusWithin;
         _isWide = wide;
         ApplyLayout();
-        if (_isDetailOpen && !wide && focusWasInList)
+        if (_isDetailOpen && !wide && focusWillBeHidden)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Input, () => CloseDetailButton.Focus());
         }
