@@ -18,7 +18,7 @@ public partial class MainWindowTests
     public Task D1_D5_paging_from_the_keyboard_builds_only_visible_rows(int width, int height) => UiThread.Run(async () =>
     {
         await using var samples = new StoredSamples(SampleData.Paging());
-        using var ui = new TestWindow(width, height, samples);
+        using var ui = Stored(width, height, samples);
         await ImportStored(ui);
         var list = ui.Find<ListView>("RequestList");
         Assert.Equal("1–200 / 401 筆", ui.Find<TextBlock>("RangeText").Text);
@@ -71,7 +71,7 @@ public partial class MainWindowTests
                 SampleData.Request(1, 300, null, "GET", "/no-time", 200, 5),
             ], []);
         await using var samples = new StoredSamples(file);
-        using var ui = new TestWindow(width, height, samples);
+        using var ui = Stored(width, height, samples);
         await ImportStored(ui);
         ui.Find<Button>("NextButton").Focus();
         await ui.Press(Key.Enter);
@@ -122,7 +122,7 @@ public partial class MainWindowTests
     public Task D3_failed_page_is_retried_from_the_keyboard() => UiThread.Run(async () =>
     {
         await using var samples = new StoredSamples(SampleData.Paging());
-        using var ui = new TestWindow(1360, 820, samples);
+        using var ui = Stored(1360, 820, samples);
         await ImportStored(ui);
         samples.BeforeReply = _ => throw new IOException();
         ui.Find<Button>("NextButton").Focus();
@@ -147,7 +147,7 @@ public partial class MainWindowTests
     public Task D6_late_replies_never_refill_an_empty_selection() => UiThread.Run(async () =>
     {
         await using var samples = new StoredSamples(SampleData.M());
-        using var ui = new TestWindow(1360, 820, samples);
+        using var ui = Stored(1360, 820, samples);
         await ImportStored(ui);
         Assert.Equal(("18", "4"), Counts(ui));
         var explorer = ui.Shell.Explorer!;
@@ -186,7 +186,7 @@ public partial class MainWindowTests
     public Task Column_headers_never_sort_the_page() => UiThread.Run(async () =>
     {
         await using var samples = new StoredSamples(SampleData.M());
-        using var ui = new TestWindow(1360, 820, samples);
+        using var ui = Stored(1360, 820, samples);
         await ImportStored(ui);
         var list = ui.Find<ListView>("RequestList");
         var before = list.Items.Cast<RequestRowViewModel>().ToList();
@@ -200,6 +200,12 @@ public partial class MainWindowTests
         Assert.Equal(before, list.Items.Cast<RequestRowViewModel>());
         Assert.Empty(list.Items.SortDescriptions);
         Assert.Single(samples.RequestQueries);
+    });
+
+    private static TestWindow Stored(double width, double height, StoredSamples samples) => new(width, height, picker =>
+    {
+        picker.Next = ["stored"];
+        return new(picker, samples, samples, samples, TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8"));
     });
 
     private static async Task ImportStored(TestWindow ui)

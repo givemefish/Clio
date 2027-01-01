@@ -10,7 +10,6 @@ using System.Windows.Threading;
 using Clio.Application;
 using Clio.Demo;
 using Clio.Presentation;
-using StoredSamples = Clio.Presentation.Tests.StoredSamples;
 
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
 
@@ -95,21 +94,18 @@ internal sealed class TestWindow : IDisposable
         double width, double height, Func<TimeSpan, CancellationToken, Task>? delay = null, Func<DemoBackend, ILogQueryService>? queries = null)
     {
         var demo = new DemoBackend(delay ?? ((_, _) => Task.CompletedTask));
-        Shell = new(Picker, demo, demo, queries?.Invoke(demo) ?? demo, Taipei);
-        Window = Open(width, height);
+        Shell = new(Picker, demo, demo, queries?.Invoke(demo) ?? demo, TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8"));
+        Window = Show(width, height);
     }
 
-    /// <summary>以真實的暫存 DuckDB 查詢。</summary>
-    public TestWindow(double width, double height, StoredSamples samples)
+    /// <summary>以其他服務組裝的主視窗。</summary>
+    public TestWindow(double width, double height, Func<FakePicker, ShellViewModel> shell)
     {
-        Picker.Next = ["stored"];
-        Shell = new(Picker, samples, samples, samples, Taipei);
-        Window = Open(width, height);
+        Shell = shell(Picker);
+        Window = Show(width, height);
     }
 
-    private static TimeZoneInfo Taipei { get; } = TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8");
-
-    private MainWindow Open(double width, double height)
+    private MainWindow Show(double width, double height)
     {
         var window = new MainWindow(Shell) { Width = width, Height = height, WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0 };
         window.Show();
