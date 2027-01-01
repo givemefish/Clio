@@ -55,7 +55,7 @@ dotnet test Clio.slnx -c Release --no-build
 dotnet run --project src/Clio.Desktop -c Release
 ```
 
-畫面測試會短暫開啟視窗並送出按鍵，執行時請勿操作鍵盤。視窗不在前景時測試會失敗，不會把按鍵送給其他程式。設定環境變數 `CLIO_SCREENSHOTS` 為資料夾路徑，可重新產生本目錄的全部截圖。
+畫面測試會短暫開啟視窗並送出按鍵，執行時請勿操作鍵盤。視窗不在前景時會先嘗試搶回，兩秒內無法取得就失敗，不會把按鍵送給其他程式。設定環境變數 `CLIO_SCREENSHOTS` 為資料夾路徑，可重新產生本目錄的全部截圖。
 
 ### 鍵盤走查
 
@@ -103,7 +103,7 @@ dotnet run --project src/Clio.Desktop -c Release
 
 - **實際的 125% 顯示縮放**　測試在 100% 縮放的桌面執行。標示 125% 的截圖是以 1.25 倍解析度輸出同一版面，不等於在 Windows 設定 125% 後操作。
 - **從檔案總管實際拖放**　測試直接觸發視窗的拖放事件。
-- **滑鼠操作與螢幕助讀程式**　未以實際裝置測試。
+- **螢幕助讀程式**　已用 UI Automation 核對清單、篩選列與勾選，未聆聽朗讀程式的實際語音。
 - **Windows 高對比模式**　只驗證系統色資源能載入並套用，[截圖](13-system-colors-1360x820.png)使用一般佈景主題的系統色，未切換實際的高對比佈景主題。
 - **主機辨識、遞迴搜尋與規則儲存**　都以合成結果模擬，真實行為由 002C 驗證。
 
@@ -165,3 +165,21 @@ dotnet run --project src/Clio.Desktop -c Release
 3. 持續按 Tab，依序經過「移除」、7 列共 21 個輸入欄、「返回」與「開始匯入」。確認區會自動捲動，讓焦點保持可見。
 
 [執行 53124540084](https://github.com/givemefish/Clio/actions/runs/53124540084)（2027-01-01，`496fbf4`，93 秒）：Presentation 通過 63，Desktop 通過 40，失敗與略過皆為 0。Desktop 含專案測試 31 項，以及未修改的[獨立補測](../../reviews/002a-pr-4-probe.cs.txt) 9 項。執行前核對儲存庫仍為公開、沒有進行中的工作，當日第 12 次，依公開儲存庫計價估算為 0 元。
+
+## 無障礙修正 N1、N2
+
+來自專案負責人電腦上對 `9d62ded` 的本機驗證。
+
+- **N1**　輔助技術讀不到請求清單、問題清單與篩選列。頁籤樣板的內容區改用 WPF 規定的名稱 `PART_SelectedContentHost`，篩選列由 `FilteredTabControl` 的 Automation Peer 補上。
+- **N2**　輔助技術切換來源勾選時，篩選沒有跟著改變。核取方塊改為雙向繫結，滑鼠、空白鍵與輔助技術的結果一致。
+- **項目名稱**　確認表格、略過項目、規則、標籤與明細改為可讀文字，不再顯示程式型別。
+
+回歸測試為 `AccessibilityTests`（3 項）與 `Setting_the_check_state_changes_the_filter_once`。
+
+| 執行（2027-01-01） | 結果 | 時間 |
+| --- | --- | --- |
+| [53127489213](https://github.com/givemefish/Clio/actions/runs/53127489213) `0e05d3b` | Desktop 通過 38、失敗 5。自訂頁籤未套用共用樣式，已修正 | 99 秒 |
+| [53127717228](https://github.com/givemefish/Clio/actions/runs/53127717228) `f8d79e6` | Desktop 通過 41、失敗 2。測試讀到過期的 Peer 快取，已修正測試 | 99 秒 |
+| [53127971098](https://github.com/givemefish/Clio/actions/runs/53127971098) `a24d37b` | Presentation 通過 64，Desktop 通過 43（專案 34 項、未修改的獨立補測 9 項），失敗與略過皆為 0 | 90 秒 |
+
+執行前核對儲存庫為公開、沒有進行中的工作。當日共 15 次，依公開儲存庫計價估算為 0 元。
