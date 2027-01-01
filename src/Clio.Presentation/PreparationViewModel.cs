@@ -188,7 +188,7 @@ public sealed class PreparationViewModel : ObservableObject
 
     public string RulesText => Rules.Count > 0
         ? $"匯入成功後儲存 {Rules.Count} 條本機規則"
-        : "沒有要儲存的規則。修改資料夾內檔案的環境、主機或站台後，會列在這裡。";
+        : "沒有要儲存的規則。修改名稱後，同一資料夾內檔案的環境、主機與站台一致時才會列出。";
 
     public bool UpdateFailed { get => _updateFailed; private set => Set(ref _updateFailed, value); }
 

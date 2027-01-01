@@ -181,7 +181,7 @@
                                                     <DataTemplate><TextBlock Style="{StaticResource MonoCell}" Text="{Binding Time}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>
                                             </GridViewColumn>
-                                            <GridViewColumn Header="主機" Width="110">
+                                            <GridViewColumn Header="主機" Width="100">
                                                 <GridViewColumn.CellTemplate>
                                                     <DataTemplate><TextBlock Style="{StaticResource Cell}" Text="{Binding Host}" ToolTip="{Binding Host}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>
@@ -197,12 +197,12 @@
                                                 </GridViewColumn.CellTemplate>
                                             </GridViewColumn>
                                             <GridViewColumn Header="HTTP 狀態" Width="92" CellTemplate="{StaticResource StatusBadge}" />
-                                            <GridViewColumn Header="耗時 (ms)" Width="92" HeaderContainerStyle="{StaticResource RightHeader}">
+                                            <GridViewColumn Header="耗時 (ms)" Width="84" HeaderContainerStyle="{StaticResource RightHeader}">
                                                 <GridViewColumn.CellTemplate>
                                                     <DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Duration}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>
                                             </GridViewColumn>
-                                            <GridViewColumn Header="行號" Width="84" HeaderContainerStyle="{StaticResource RightHeader}">
+                                            <GridViewColumn Header="行號" Width="62" HeaderContainerStyle="{StaticResource RightHeader}">
                                                 <GridViewColumn.CellTemplate>
                                                     <DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Line}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>
@@ -234,7 +234,7 @@
                                                     <DataTemplate><TextBlock Style="{StaticResource Cell}" Text="{Binding Source}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>
                                             </GridViewColumn>
-                                            <GridViewColumn Header="行號" Width="84" HeaderContainerStyle="{StaticResource RightHeader}">
+                                            <GridViewColumn Header="行號" Width="62" HeaderContainerStyle="{StaticResource RightHeader}">
                                                 <GridViewColumn.CellTemplate>
                                                     <DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Line}" /></DataTemplate>
                                                 </GridViewColumn.CellTemplate>

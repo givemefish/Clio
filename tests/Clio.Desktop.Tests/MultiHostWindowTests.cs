@@ -41,6 +41,10 @@ public partial class MainWindowTests
 
         ui.Find<CheckBox>("SaveRulesBox").Focus();
         await ui.Press(Key.Space);
+        Assert.Empty(ui.Find<ItemsControl>("RuleItems").Items);
+        ui.Shell.Preparation.Rows[3].Host = "WEB05";
+        await TestWindow.Idle();
+        Assert.Single(ui.Find<ItemsControl>("RuleItems").Items);
         AssertInside(ui, ui.Find<Button>("StartImportButton"));
         ui.Capture($"18-confirm-rules-{width}x{height}");
 
@@ -143,6 +147,7 @@ public partial class MainWindowTests
         await TestWindow.Idle();
         AssertInside(ui, ui.Find<Button>("CloseDetailButton"));
         AssertInside(ui, ui.Find<Button>("ClearFilterButton"));
+        Assert.Equal(0, FindScroll(ui.Find<ListView>("RequestList"))!.ScrollableWidth);
         ui.Capture("20-cross-host-1440x820");
         ui.Capture("20-cross-host-1440x820-125pct", 1.25);
 
