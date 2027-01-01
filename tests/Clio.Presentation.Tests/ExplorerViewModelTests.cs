@@ -83,7 +83,7 @@ public class ExplorerViewModelTests
         detail = Assert.IsType<RequestDetailContent>(explorer.Detail!.Content);
         Assert.Contains(new FieldLine("耗時", "0 ms"), detail.Facts);
         Assert.Contains(new FieldLine("送出", "4,294,967,296 位元組"), detail.Facts);
-        Assert.Equal("2026-08-01 22:00:00 UTC+08:00", detail.Time);
+        Assert.Contains(new FieldLine("時間", "2026-08-01 22:00:00 UTC+08:00"), detail.Facts);
     }
 
     [Fact]

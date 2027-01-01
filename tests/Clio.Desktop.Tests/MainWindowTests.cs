@@ -144,6 +144,23 @@ public class MainWindowTests
         Assert.Contains(".log:", TestWindow.Focused);
     });
 
+    [Theory]
+    [InlineData(1360, 820)]
+    [InlineData(1024, 700)]
+    public Task A4_long_paths_never_cover_the_buttons(int width, int height) => UiThread.Run(async () =>
+    {
+        using var ui = new TestWindow(width, height, queries: demo => new LongPathQueries(demo));
+        await ui.Import(DemoScenario.Samples);
+        AssertInside(ui, ui.Find<Button>("NextButton"));
+        AssertInside(ui, ui.Find<ComboBox>("SourceBox"));
+
+        await ui.Press(Key.Down);
+        await ui.Press(Key.Enter);
+        AssertInside(ui, ui.Find<Button>("CloseDetailButton"));
+        Assert.Equal(0, ui.Find<ScrollViewer>("DetailScroll").ScrollableWidth);
+        ui.Capture($"14-long-path-{width}x{height}");
+    });
+
     [Fact]
     public Task Tab_order_follows_the_design() => UiThread.Run(async () =>
     {

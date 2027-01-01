@@ -167,11 +167,11 @@
     <Style TargetType="TabItem">
         <Setter Property="FocusVisualStyle" Value="{StaticResource InnerFocusRing}" />
         <Setter Property="Foreground" Value="{DynamicResource Muted}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
-                    <Border x:Name="Line" Height="49" Padding="10,0" Background="Transparent" BorderThickness="0,3,0,3" BorderBrush="Transparent">
+                    <!-- 粗體只設在標題，設在 TabItem 會由內容繼承。 -->
+                    <Border x:Name="Line" TextElement.FontWeight="SemiBold" Height="49" Padding="10,0" Background="Transparent" BorderThickness="0,3,0,3" BorderBrush="Transparent">
                         <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
@@ -249,6 +249,7 @@
         </Setter>
     </Style>
     <Style TargetType="ListView">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource InnerFocusRing}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="0" />
@@ -314,8 +315,7 @@
     <DataTemplate DataType="{x:Type vm:RequestDetailContent}">
         <StackPanel>
             <ContentControl Content="{Binding Row}" ContentTemplate="{StaticResource StatusBadge}" Focusable="False" />
-            <TextBlock Text="{Binding Row.Path}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,4" />
-            <TextBlock Text="{Binding Time}" Style="{StaticResource MutedText}" Margin="0,0,0,8" />
+            <TextBlock Text="{Binding Row.Path}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,8,0,6" />
             <ItemsControl ItemsSource="{Binding Facts}" Focusable="False" />
             <Separator Margin="0,10,0,0" Background="{DynamicResource Border}" />
             <TextBlock Text="來源位置" Style="{StaticResource SectionTitle}" />

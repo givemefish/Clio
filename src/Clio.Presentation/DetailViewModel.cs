@@ -55,10 +55,9 @@ public sealed class RequestDetailContent(RequestDetail detail, RequestRowViewMod
 {
     public RequestRowViewModel Row { get; } = row;
 
-    public string Time { get; } = DisplayText.Time(detail.Summary.TimeUtc, zone, withOffset: true);
-
     public IReadOnlyList<FieldLine> Facts { get; } =
     [
+        new("時間", DisplayText.Time(detail.Summary.TimeUtc, zone, withOffset: true)),
         new("方法", row.Method),
         new("耗時", DisplayText.Grouped(detail.Summary.TimeTakenMilliseconds, " ms")),
         new("子狀態", DisplayText.Plain(detail.SubStatus)),

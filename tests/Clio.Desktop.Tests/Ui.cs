@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Clio.Application;
 using Clio.Demo;
 using Clio.Presentation;
 
@@ -60,6 +61,26 @@ internal sealed class FakePicker : ISourcePicker
     }
 }
 
+/// <summary>把每個路徑換成很長的文字。</summary>
+internal sealed class LongPathQueries(DemoBackend inner) : ILogQueryService
+{
+    public static readonly string Path = "/api/" + string.Concat(Enumerable.Repeat("very-long-segment%20", 30));
+
+    public async Task<Page<RequestSummary>> GetRequestsAsync(PageQuery query, CancellationToken cancellationToken)
+    {
+        var page = await inner.GetRequestsAsync(query, cancellationToken);
+        return page with { Items = [.. page.Items.Select(r => r with { UriStem = Path })] };
+    }
+
+    public Task<Page<IssueSummary>> GetIssuesAsync(PageQuery query, CancellationToken cancellationToken) =>
+        inner.GetIssuesAsync(query, cancellationToken);
+
+    public async Task<RequestDetail?> GetRequestDetailAsync(EntryKey key, CancellationToken cancellationToken) =>
+        await inner.GetRequestDetailAsync(key, cancellationToken) is { } detail
+            ? detail with { Fields = [new("cs-uri-stem", Path)] }
+            : null;
+}
+
 /// <summary>開啟真實的主視窗，以系統按鍵輸入操作。</summary>
 internal sealed class TestWindow : IDisposable
 {
@@ -69,10 +90,11 @@ internal sealed class TestWindow : IDisposable
 
     public MainWindow Window { get; }
 
-    public TestWindow(double width, double height, Func<TimeSpan, CancellationToken, Task>? delay = null)
+    public TestWindow(
+        double width, double height, Func<TimeSpan, CancellationToken, Task>? delay = null, Func<DemoBackend, ILogQueryService>? queries = null)
     {
         var demo = new DemoBackend(delay ?? ((_, _) => Task.CompletedTask));
-        Shell = new(Picker, demo, demo, demo, TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8"));
+        Shell = new(Picker, demo, demo, queries?.Invoke(demo) ?? demo, TimeZoneInfo.CreateCustomTimeZone("UTC+8", TimeSpan.FromHours(8), "UTC+8", "UTC+8"));
         Window = new(Shell) { Width = width, Height = height, WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0 };
         Window.Show();
         Window.Activate();
