@@ -89,10 +89,13 @@ internal static class Sql
         """;
 
     /// <param name="sourceCount">要過濾的來源數，參數為 $s0、$s1…。0 代表不過濾。</param>
-    public static string SelectRequestPage(int sourceCount) => $"""
+    public static string SelectRequestPage(int sourceCount) => RequestPage(Filter(sourceCount));
+
+    /// <param name="where">完整的 WHERE 子句，空字串代表不過濾。</param>
+    public static string RequestPage(string where) => $"""
         SELECT source_id, line_number, time_utc_ticks, method, uri_stem, status, time_taken_ms
         FROM requests
-        {Filter(sourceCount)}
+        {where}
         ORDER BY time_utc_ticks ASC NULLS LAST, source_order ASC, line_number ASC
         LIMIT $limit OFFSET $offset
         """;

@@ -6,7 +6,7 @@ namespace Clio.Storage;
 
 /// <summary>以暫存 DuckDB 檔案儲存工作階段，每個工作階段各有自己的子目錄與資料庫。</summary>
 /// <param name="rootDirectory">暫存的上層目錄，應位於目前使用者的本機範圍。不存在時自動建立，只會刪除自己建立的子目錄。</param>
-public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, ILogQueryService
+public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, ILogQueryService, IAnalysisQueryService
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<SessionId, StorageSession> _sessions = [];
@@ -73,7 +73,7 @@ public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, IL
     }
 
     public Task<Page<RequestSummary>> GetRequestsAsync(PageQuery query, CancellationToken cancellationToken) =>
-        GetPageAsync(query, s => s.RequestCount, Sql.SelectRequestPage, ReadSummary, cancellationToken);
+        GetPageAsync(query, s => s.RequestCount, Sql.SelectRequestPage, DuckDbExtensions.ReadRequestSummary, cancellationToken);
 
     public Task<Page<IssueSummary>> GetIssuesAsync(PageQuery query, CancellationToken cancellationToken) =>
         GetPageAsync(query, s => s.IssueCount, Sql.SelectIssuePage, ReadIssue, cancellationToken);
@@ -93,6 +93,18 @@ public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, IL
         return rows.SingleOrDefault();
     }
 
+    public Task<AnalysisSummary> GetSummaryAsync(AnalysisCriteria criteria, CancellationToken cancellationToken) =>
+        AnalyzeAsync(criteria.Baseline.Background.Session, r => r.GetSummaryAsync(criteria, cancellationToken), cancellationToken);
+
+    public Task<Trend> GetTrendAsync(TrendQuery query, CancellationToken cancellationToken) =>
+        AnalyzeAsync(query.Background.Session, r => r.GetTrendAsync(query, cancellationToken), cancellationToken);
+
+    public Task<Page<GroupRow>> GetGroupsAsync(GroupQuery query, CancellationToken cancellationToken) =>
+        AnalyzeAsync(query.Criteria.Baseline.Background.Session, r => r.GetGroupsAsync(query, cancellationToken), cancellationToken);
+
+    public Task<Page<RequestSummary>> GetMatchesAsync(MatchQuery query, CancellationToken cancellationToken) =>
+        AnalyzeAsync(query.Criteria.Baseline.Background.Session, r => r.GetMatchesAsync(query, cancellationToken), cancellationToken);
+
     /// <summary>供測試直接檢查資料表。</summary>
     internal StorageSession? Find(SessionId id)
     {
@@ -104,6 +116,15 @@ public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, IL
 
     private StorageSession? FindCompleted(SessionId id) => Find(id) is { Summary: not null } session ? session : null;
 
+    private StorageSession Require(SessionId id) =>
+        FindCompleted(id) ?? throw new InvalidOperationException("工作階段不存在、尚未完成或已釋放。");
+
+    private async Task<T> AnalyzeAsync<T>(SessionId id, Func<AnalysisReader, Task<T>> query, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return await query(new(Require(id))).ConfigureAwait(false);
+    }
+
     private async Task<Page<T>> GetPageAsync<T>(
         PageQuery query, Func<SourceSummary, long> count, Func<int, string> sql,
         Func<DuckDBDataReader, SessionId, T> map, CancellationToken cancellationToken)
@@ -111,7 +132,7 @@ public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, IL
         ArgumentOutOfRangeException.ThrowIfLessThan(query.PageNumber, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(query.PageSize, 1);
         cancellationToken.ThrowIfCancellationRequested();
-        var session = FindCompleted(query.Session) ?? throw new InvalidOperationException("工作階段不存在、尚未完成或已釋放。");
+        var session = Require(query.Session);
 
         // 結束寫入時已核對各來源筆數，總數不需再掃描資料表。未知的 ID 在此排除。
         var withRows = session.Summary!.Sources.Where(s => count(s) > 0).ToList();
@@ -159,16 +180,8 @@ public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, IL
         }
     }
 
-    private static RequestSummary ReadSummary(DuckDBDataReader reader, SessionId session) => new(
-        new(session, reader.GetInt32(0), reader.GetInt64(1)),
-        reader.IsDBNull(2) ? null : new DateTimeOffset(reader.GetInt64(2), TimeSpan.Zero),
-        reader.GetNullableString(3),
-        reader.GetNullableString(4),
-        reader.GetNullableInt32(5),
-        reader.GetNullableInt64(6));
-
     private static RequestDetail ReadDetail(DuckDBDataReader reader, SessionId session) => new(
-        ReadSummary(reader, session),
+        reader.ReadRequestSummary(session),
         reader.GetNullableInt32(7),
         reader.GetNullableInt64(8),
         reader.GetNullableString(9),
