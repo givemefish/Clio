@@ -253,10 +253,8 @@ public partial class ExplorerView : UserControl
         // 標籤移除後按鈕會消失，由清除篩選或來源按鈕接住焦點。
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
-            if (!ClearFilterButton.Focus())
-            {
-                SourceButton.Focus();
-            }
+            // 剛停用的按鈕仍可能暫時持有焦點，不能以 Focus 的傳回值判斷。
+            (ClearFilterButton.IsEnabled ? ClearFilterButton : SourceButton).Focus();
         });
 
     private void FocusList()
