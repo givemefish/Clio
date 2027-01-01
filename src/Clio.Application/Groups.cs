@@ -57,7 +57,9 @@ public sealed record SourceGroup(GroupKey Key, int Order, IReadOnlyList<int> Sou
     /// <summary>依已發布的歸屬分組，規則與來源樹相同，並依 <see cref="Order"/> 排列。</summary>
     /// <param name="sources"><see cref="SessionSummary.Sources"/>，依匯入順序排列。</param>
     /// <param name="dimension"><see cref="GroupDimension.Host"/> 或 <see cref="GroupDimension.Site"/>。</param>
-    public static IReadOnlyList<SourceGroup> Create(IReadOnlyList<SourceSummary> sources, GroupDimension dimension)
+    /// <param name="cancellationToken">讀取每個來源前檢查。</param>
+    public static IReadOnlyList<SourceGroup> Create(
+        IReadOnlyList<SourceSummary> sources, GroupDimension dimension, CancellationToken cancellationToken = default)
     {
         if (dimension is not (GroupDimension.Host or GroupDimension.Site))
         {
@@ -66,7 +68,7 @@ public sealed record SourceGroup(GroupKey Key, int Order, IReadOnlyList<int> Sou
 
         // 逐層分組，大小寫不同時與來源樹採用同一個名稱。
         var groups =
-            from environment in sources.Index().GroupBy(s => SourceNames.Clean(s.Item.Attribution.Environment), SourceNames.Comparer)
+            from environment in sources.Index().GroupBy(s => Environment(s.Item), SourceNames.Comparer)
             from host in environment.GroupBy(s => SourceNames.Clean(s.Item.Attribution.Host), SourceNames.Comparer)
             from members in dimension == GroupDimension.Host
                 ? [(Key: (GroupKey)new GroupKey.Host(environment.Key, host.Key), Sources: host.ToList())]
@@ -75,6 +77,12 @@ public sealed record SourceGroup(GroupKey Key, int Order, IReadOnlyList<int> Sou
             orderby members.Sources[0].Index
             select new SourceGroup(members.Key, members.Sources[0].Index, [.. members.Sources.Select(s => s.Item.SourceId)]);
         return [.. groups];
+
+        string? Environment(SourceSummary source)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return SourceNames.Clean(source.Attribution.Environment);
+        }
     }
 }
 

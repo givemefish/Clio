@@ -1,3 +1,4 @@
+using Clio.Application;
 using DuckDB.NET.Data;
 
 namespace Clio.Storage;
@@ -37,6 +38,15 @@ internal static class DuckDbExtensions
         cancellationToken.ThrowIfCancellationRequested();
         return rows;
     }
+
+    /// <summary>讀取前七欄，順序與 <see cref="Sql.RequestPage"/> 相同。</summary>
+    public static RequestSummary ReadRequestSummary(this DuckDBDataReader reader, SessionId session) => new(
+        new(session, reader.GetInt32(0), reader.GetInt64(1)),
+        reader.IsDBNull(2) ? null : new DateTimeOffset(reader.GetInt64(2), TimeSpan.Zero),
+        reader.GetNullableString(3),
+        reader.GetNullableString(4),
+        reader.GetNullableInt32(5),
+        reader.GetNullableInt64(6));
 
     public static string? GetNullableString(this DuckDBDataReader reader, int ordinal) =>
         reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);

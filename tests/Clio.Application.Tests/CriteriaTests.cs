@@ -144,6 +144,16 @@ public class CriteriaTests
             () => new GroupQuery(criteria, GroupDimension.Uri, GroupSort.ServerErrors, number, size));
     }
 
+    /// <summary>建立條件時即拒絕，因此空選來源也不會略過檢查。</summary>
+    [Fact]
+    public void Unknown_grouping_and_sorting_are_rejected()
+    {
+        var criteria = new AnalysisCriteria(new(Background with { Sources = SourceScope.None }, null), StatusFilter.Any);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GroupQuery(criteria, (GroupDimension)9, GroupSort.Matches, 1, 50));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GroupQuery(criteria, GroupDimension.Uri, (GroupSort)9, 1, 50));
+    }
+
     [Fact]
     public void Status_filters_separate_missing_classes_and_codes()
     {

@@ -174,6 +174,10 @@ public sealed record TrendQuery(AnalysisBackground Background, StatusFilter Stat
 /// <summary>分組頁條件。頁碼從 1 開始。</summary>
 public sealed record GroupQuery(AnalysisCriteria Criteria, GroupDimension Dimension, GroupSort Sort, int PageNumber, int PageSize)
 {
+    public GroupDimension Dimension { get; } = Enum.IsDefined(Dimension) ? Dimension : throw new ArgumentOutOfRangeException(nameof(Dimension));
+
+    public GroupSort Sort { get; } = Enum.IsDefined(Sort) ? Sort : throw new ArgumentOutOfRangeException(nameof(Sort));
+
     public int PageNumber { get; } = Positive.Check(PageNumber, nameof(PageNumber));
 
     public int PageSize { get; } = Positive.Check(PageSize, nameof(PageSize));
