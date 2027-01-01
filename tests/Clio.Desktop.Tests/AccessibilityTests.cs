@@ -107,13 +107,13 @@ public class AccessibilityTests
     private static CheckBoxAutomationPeer BoxPeer(TestWindow ui, string name) =>
         Tree(ui).OfType<CheckBoxAutomationPeer>().First(p => p.GetName() == name);
 
-    private static List<AutomationPeer> Tree(TestWindow ui)
-    {
-        var root = UIElementAutomationPeer.CreatePeerForElement(ui.Window);
-        root.ResetChildrenCache();
-        return [.. Walk(root)];
-    }
+    private static List<AutomationPeer> Tree(TestWindow ui) =>
+        [.. Walk(UIElementAutomationPeer.CreatePeerForElement(ui.Window))];
 
-    private static IEnumerable<AutomationPeer> Walk(AutomationPeer peer) =>
-        (peer.GetChildren() ?? []).SelectMany(Walk).Prepend(peer);
+    private static IEnumerable<AutomationPeer> Walk(AutomationPeer peer)
+    {
+        // 測試環境沒有輔助技術連線，Peer 不會自動更新子項目，每一層都要重設快取。
+        peer.ResetChildrenCache();
+        return (peer.GetChildren() ?? []).SelectMany(Walk).Prepend(peer);
+    }
 }
