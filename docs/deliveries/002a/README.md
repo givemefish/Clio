@@ -1,8 +1,8 @@
 # 002A 交付說明 · WPF 介面與狀態
 
-**狀態**　已實作，待 Codex 驗收。對應[任務書](../../tasks/002a-shell.md)、[操作設計](../../design/002-ux.md)與[架構契約](../../design/002-architecture.md)。
+**狀態**　A1–A5 與 R1 已通過驗收。多主機增補 A6–A10 已實作，待 Codex 驗收。對應[任務書](../../tasks/002a-shell.md)、[操作設計](../../design/002-ux.md)與[架構契約](../../design/002-architecture.md)。
 
-![1360 × 820，清單右側開啟 A.log 第 5 行的明細](07-detail-1360x820.png)
+![1440 × 820，只選 WEB01 與 WEB03，右側開啟 WEB03 第 7 行的 500 請求](20-cross-host-1440x820.png)
 
 ## 專案
 
@@ -15,7 +15,7 @@
 | `tests/Clio.Presentation.Tests` | `net10.0` | 狀態轉換、分頁、晚到的回應 |
 | `tests/Clio.Desktop.Tests` | `net10.0-windows` | 開啟真實視窗，以系統按鍵輸入操作 |
 
-未新增 `Clio.slnx` 與 `Directory.Build.props`，避免與 PR #1 衝突。整合時再加入方案。
+全部專案已加入 `Clio.slnx`，共用 `Directory.Build.props` 的設定。
 
 ## 實際採用的契約
 
@@ -23,13 +23,19 @@
 
 | 契約 | 語意 | 接手的任務 |
 | --- | --- | --- |
-| `ISourcePreparer.PrepareAsync(paths)` | 選檔、資料夾與拖放共用。傳回 `LogSource`（ID、順序、顯示名稱、完整路徑）與 `SkippedSource`（名稱、原因）。同名檔案由此處產生可區分的顯示名稱。沒有可用檔案時傳回空清單。 | C |
-| `IImportService.ImportAsync(sources, progress, token)` | 結果為 `Completed(SessionSummary)`、`Canceled` 或 `Failed(Reason, FileName)`。資源釋放後才結束，畫面以此解除「正在取消」。發布後才收到的取消不生效，仍傳回 `Completed`。不可阻塞呼叫端。進度的合併頻率由實作負責。 | C |
-| `SessionSummary` | 工作階段 ID 與各來源的兩類筆數。來源選單、頁籤數字與頁數都由此計算，切換時不需重新計數。 | B、C |
-| `ILogQueryService.GetRequestsAsync`、`GetIssuesAsync` | 輸入工作階段、來源（`null` 為全部）、頁碼（從 1 開始）、頁量。依來源順序、實體行號排列。 | B、D |
-| `ILogQueryService.GetRequestDetailAsync(EntryKey)` | 以工作階段、來源 ID、行號取一筆，查無資料傳回 `null`。問題的摘要已含全部可顯示內容，因此沒有另設問題明細查詢。 | B、E |
+| `ISourcePreparer.PrepareAsync(SourceRequest)` | 選檔、資料夾與拖放共用。輸入路徑、`Recursive` 與 `DetectHosts`，傳回待確認的 `LogSource`、`SkippedSource` 與 `HasFolders`。使用者切換選項時會以相同路徑重新呼叫，`FullPath` 相同視為同一來源，畫面據此保留手動值。沒有可用檔案時傳回空清單。 | C |
+| `LogSource` | ID、匯入順序、檔名、`FullPath`（開檔與去重）、`PreviewPath`（只供確認表格顯示）與 `SourceAttribution`。同名檔各有自己的 ID，顯示時由畫面附加序號。 | C |
+| `SourceAttribution` | 環境、主機、站台，缺值為 `null`，不傳「未指定」。`Evidence` 為主機的判定依據，列舉順序即優先順序。`HasConflict` 代表同一依據對應多台主機，此時主機為 `null`，手動指定後仍保留標記。 | B、C |
+| `IImportService.ImportAsync(ImportRequest, progress, token)` | `ImportRequest` 含確認後的來源快照與 `RulesToSave`。規則只在成功發布後寫入，取消或失敗時不寫入。結果為 `Completed(SessionSummary)`、`Canceled` 或 `Failed(Reason, FileName)`。資源釋放後才結束。發布後才收到的取消不生效。 | C |
+| `SessionSummary` | 工作階段 ID 與各來源的最終歸屬、兩類筆數。來源樹、標籤、統計與頁數都由此計算，切換時不需重新計數。 | B、C |
+| `SourceScope` | `All`、`None` 與 `Of(ids)` 分開表示。空集合等於 `None`。不屬於工作階段的 ID 查無資料，不會擴張成全部。 | B、D |
+| `ILogQueryService.GetRequestsAsync` | 先依範圍過濾，再以 UTC 時間升冪、來源順序、行號排序，缺時排最後，最後才分頁。 | B、D |
+| `ILogQueryService.GetIssuesAsync` | 依來源順序、行號排列後分頁。 | B、D |
+| `ILogQueryService.GetRequestDetailAsync(EntryKey)` | 以工作階段、來源 ID、行號取一筆，查無資料傳回 `null`。來源位置由 `SessionSummary` 取得，不需重複查詢。 | B、E |
 | `RawField(Name, Value)` | 依原始順序排列。`Value` 為 `null` 代表已遮罩，原值不會送到介面。`-` 原樣保留。 | B、C、E |
-| `ImportFailureReason`、`SkipReason`、`IssueKind` | 只傳類別，由畫面轉為文字。例外訊息不顯示。`IssueKind` 與 Task 001 的錯誤類別一一對應。 | B、C |
+| `ImportFailureReason`、`SkipReason`、`IssueKind` | 只傳類別，由畫面轉為文字。例外訊息不顯示。 | B、C |
+
+名稱的去空白、不分大小寫分組與主機、站台計數在 `SourceSelectionViewModel`。儲存層保留使用者確認的原文即可。
 
 尚未定義、留給後續任務的部分：
 
@@ -44,20 +50,29 @@
 需要 Windows 與 .NET 10 SDK。在根目錄執行：
 
 ```powershell
-dotnet test tests/Clio.Presentation.Tests -c Release
-dotnet test tests/Clio.Desktop.Tests -c Release
+dotnet build Clio.slnx -c Release
+dotnet test Clio.slnx -c Release --no-build
 dotnet run --project src/Clio.Desktop -c Release
 ```
 
-畫面測試會短暫開啟視窗並送出按鍵，執行時請勿操作鍵盤。視窗不在前景時測試會失敗，不會把按鍵送給其他程式。設定環境變數 `CLIO_SCREENSHOTS` 為資料夾路徑，可重新產生本目錄的編號 01 到 14 截圖。
+畫面測試會短暫開啟視窗並送出按鍵，執行時請勿操作鍵盤。視窗不在前景時測試會失敗，不會把按鍵送給其他程式。設定環境變數 `CLIO_SCREENSHOTS` 為資料夾路徑，可重新產生本目錄的全部截圖。
 
 ### 鍵盤走查
 
 1. 按 Ctrl+O，以上下鍵選「4 筆請求、3 筆解析問題」，按 Enter，再按 Enter 開始匯入。
 2. 按下鍵選取列，Enter 開啟明細，Esc 關閉並回到同一列。
-3. 按 Shift+Tab 回到頁籤，以左右鍵切換。再按一次 Shift+Tab 到來源選單，以上下鍵選 B.log，總數從 4／3 變成 1／2。
+3. 按 Shift+Tab 回到頁籤，以左右鍵切換。再按 Shift+Tab 到「來源」按鈕，按 Enter 開啟來源，按 Tab 進入來源樹。以下鍵移到 A.log，按空白鍵取消，總數從 4／3 變成 1／2。
 4. 按 Ctrl+O 選「慢速匯入」，開始後按 Tab 到「取消匯入」，按 Enter。約 1.2 秒後回到原結果。
 5. 按 Ctrl+O，依序選「沒有讀取權限」、「沒有請求或問題」、「只有解析問題」，核對三種結果畫面。
+
+### 多主機鍵盤走查（A6–A10）
+
+1. 按 Ctrl+Shift+O 選「多主機」，按 Enter 進入確認表格。焦點在「開始匯入」，按 Shift+Tab 往回可修改表格與三個選項。
+2. 修改 WEB02 的主機名稱，往回到「自動辨識主機」按空白鍵兩次，手動值不變。勾選「儲存對應規則」會列出即將儲存的規則。
+3. 開始匯入後，寬視窗自動展開來源。焦點在來源樹時，上下鍵移動、左右鍵收合或展開，只有空白鍵改變勾選。
+4. 在「全部來源」按空白鍵取消全部（0／0），到 Production 按空白鍵（15／3）。
+5. 只勾選 WEB01 與 WEB03（12／2）。到頁籤後按 Tab 進入標籤，按 Enter 移除 WEB01（4／1）。再到「清除篩選」按 Enter 回到 18／4。
+6. 將視窗縮到 1131 DIP 以下。按「來源」會覆蓋清單，按 Esc 回到原列與捲動位置。
 
 拖放任何檔案或資料夾到視窗時，只檢查名稱，內容以 A.log、B.log 的合成資料代替。
 
@@ -65,11 +80,24 @@ dotnet run --project src/Clio.Desktop -c Release
 
 | 編號 | 自動測試 | 截圖 |
 | --- | --- | --- |
-| A1 | `A1_*`（兩個測試專案） | [空白](01-empty-1360x820.png)、[準備匯入](02-prepared-1360x820.png)、[示範選檔](20-app-picker.png) |
+| A1 | `A1_*`（兩個測試專案） | [空白](01-empty-1360x820.png)、[確認來源](02-prepared-1360x820.png) |
 | A2 | `A2_*`、`Slow_demo_can_be_canceled_and_waits_for_cleanup` | [匯入中](03-importing-1360x820.png)、[取消中](04-canceling-1360x820.png) |
 | A3 | `A3_*` | [全部來源](06-results-1360x820.png)、[B.log](05-source-b-1360x820.png) |
 | A4 | `A4_*`、`Tab_order_follows_the_design`、`Narrow_detail_*`、`Resizing_*` | [1360 × 820](07-detail-1360x820.png)、[1024 × 700](07-detail-1024x700.png)、[125% 輸出](07-detail-1024x700-125pct.png)、[長路徑](14-long-path-1024x700.png) |
 | A5 | `A5_*` | [失敗保留結果](10-failure-keeps-results-1360x820.png)、[零列](11-no-rows-1360x820.png)、[只有問題](12-issues-only-1360x820.png) |
+| A6 | `A6_*` | [窄視窗清單](22-narrow-list-1024x700.png)、[窄視窗來源](23-narrow-source-1024x700.png)、[窄視窗明細](24-narrow-detail-1024x700.png) |
+| A7 | `A7_*`、`Expanding_a_node_never_changes_the_filter` | [部分勾選](19-tree-partial-1360x820.png) |
+| A8 | `A8_*`、`Scope_never_widens_to_all`、`Late_response_cannot_refill_an_empty_selection` | [跨主機檢視](20-cross-host-1440x820.png)、[未選取來源](21-no-selection-1440x820.png) |
+| A9 | `A9_*`、`Same_names_stay_separate_and_conflicts_are_not_guessed` | [確認來源](17-confirm-1360x820.png)、[儲存規則](18-confirm-rules-1360x820.png) |
+| A10 | `A10_*`、`A8_A10_cross_host_view` | [跨主機檢視](20-cross-host-1440x820.png) |
+
+## 採用的解讀
+
+- **同時刻排序**　「先顯示 WEB01，再顯示 WEB03」依匯入順序決定，不依主機名稱。
+- **手動開關來源**　寬、窄視窗各自記住，避免縮小視窗時來源突然蓋住清單。
+- **關閉自動辨識**　只清除推估的主機，環境與站台保留。
+- **對應規則**　以資料夾為單位。同一資料夾內的檔案歸屬不一致時，無法以一條規則表示，因此不列出。示範版只保留在記憶體，不會套用到下一次匯入。
+- **選單來源**　原本的來源下拉選單已由來源樹取代。
 
 ## 未驗證項目
 
@@ -77,16 +105,18 @@ dotnet run --project src/Clio.Desktop -c Release
 - **從檔案總管實際拖放**　測試直接觸發視窗的拖放事件。
 - **滑鼠操作與螢幕助讀程式**　未以實際裝置測試。
 - **Windows 高對比模式**　只驗證系統色資源能載入並套用，[截圖](13-system-colors-1360x820.png)使用一般佈景主題的系統色，未切換實際的高對比佈景主題。
+- **最小視窗 560 × 480**　按鈕不會被擠出，但確認表格同時顯示規則與略過項目時，可見的列數很少，需要捲動。
+- **主機辨識、遞迴搜尋與規則儲存**　都以合成結果模擬，真實行為由 002C 驗證。
 
 ## 驗收修正 R1
 
 依[複驗報告](../../reviews/002a-pr-2.md)修正調寬明細後縮小視窗，關閉按鈕與捲軸被裁切的問題。
 
 - 右欄寬度上限改為「可用寬度 − 清單最小 480 − 分隔線 14」，視窗寬度變動時重新計算。調整過的寬度會保留，空間恢復時還原。
-- 視窗寬度 1100 DIP 以上時，明細至少有 550 DIP 可用，並排一定放得下。低於 1100 DIP 沿用原本的覆蓋模式。
-- 回歸測試為 `R1_widened_detail_stays_usable_after_the_window_shrinks`（1360 → 1120、1600 → 1360）與 `R1_widened_detail_survives_the_covering_layout`（1360 → 1024 → 1120 → 1360），以系統滑鼠輸入點選關閉按鈕，並核對 Esc、選取與焦點。1600 DIP 的案例需要至少同寬的螢幕。
+- 並排的最小視窗寬度改為 1131 DIP，來源、清單與明細同時展開時仍放得下。低於此寬度沿用覆蓋模式。來源展開時，明細寬度上限會再扣除來源的 258 DIP。
+- 回歸測試為 `R1_widened_detail_stays_usable_after_the_window_shrinks`（1360 → 1140、1600 → 1360）與 `R1_widened_detail_survives_the_covering_layout`（1360 → 1024 → 1140 → 1360），以系統滑鼠輸入點選關閉按鈕，並核對 Esc、選取與焦點。多主機增補另加 `R1_widened_detail_stays_usable_beside_the_source_panel`，核對來源展開與收合兩種狀態縮至 1131 DIP。1600 DIP 的案例需要至少同寬的螢幕。
 
-![視窗從 1360 縮至 1120 DIP 後，關閉按鈕與捲軸完整可見](16-widened-1360-to-1120x820.png)
+![視窗從 1360 縮至 1140 DIP 後，關閉按鈕與捲軸完整可見](16-widened-1360-to-1140x820.png)
 
 另一組尺寸：[1600 縮至 1360 DIP](16-widened-1600-to-1360x820.png)。調寬後、縮小前：[1360](15-widened-1360x820.png)、[1600](15-widened-1600x820.png)。
 
@@ -99,3 +129,16 @@ dotnet run --project src/Clio.Desktop -c Release
 | 執行連結 | [53119795510](https://github.com/givemefish/Clio/actions/runs/53119795510)，限時 5 分鐘 |
 | 結果 | Presentation 通過 30、Desktop 通過 18，失敗與略過皆為 0 |
 | 額度 | 執行 78 秒。無法查詢帳戶免費餘額，專案負責人已在執行前同意這一次。計費資料尚未結算，依執行時間估算為 Windows 2 分鐘 |
+
+### 多主機增補的執行紀錄
+
+執行前核對：儲存庫為公開，使用標準執行機 `windows-2025`，[GitHub 文件](https://docs.github.com/en/billing/concepts/product-billing/github-actions)載明此用法免費。未使用 Artifact 或快取，每次限時 5 分鐘，執行時沒有其他進行中的工作。含先前 7 次，當日共 11 次。
+
+| 執行（2027-01-01，`claude/project-thread-5vqd0f`） | 目的與結果 | 時間 |
+| --- | --- | --- |
+| [53121627412](https://github.com/givemefish/Clio/actions/runs/53121627412) `2c6b442` | 首次驗證。Presentation 通過 51，Desktop 通過 24、失敗 4。修正確認表格與標籤的鍵盤順序 | 73 秒 |
+| [53121820023](https://github.com/givemefish/Clio/actions/runs/53121820023) `af2af56` | 重驗。Presentation 通過 51，Desktop 通過 27、失敗 1。修正清除篩選後的焦點 | 76 秒 |
+| [53121997201](https://github.com/givemefish/Clio/actions/runs/53121997201) `56aa6bc` | 重驗並產生截圖。Presentation 通過 51，Desktop 通過 28 | 82 秒 |
+| [53122283448](https://github.com/givemefish/Clio/actions/runs/53122283448) `ada4fb3` | 調整欄寬與規則說明後重驗。Presentation 通過 51，Desktop 通過 28，略過 0 | 79 秒 |
+
+計費資料尚未結算，依公開儲存庫的計價估算為 0 元。
