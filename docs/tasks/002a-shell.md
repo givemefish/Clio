@@ -4,9 +4,9 @@
 
 ## 交接順序
 
-[PR #2](https://github.com/givemefish/Clio/pull/2) 的範圍依[原版任務書](https://github.com/givemefish/Clio/blob/d9c0adca66124adaf70fd5523bc54bebda966a75/docs/tasks/002a-shell.md)判定。**先修正原版 A4 的 R1。** 依[複驗報告](../reviews/002a-pr-2.md)補上調寬明細後再縮小視窗的兩組回歸測試，另開修正 PR。附 125% 實機縮放的操作結果，若無法驗證則標明限制。
+[PR #2](https://github.com/givemefish/Clio/pull/2) 的範圍依[原版任務書](https://github.com/givemefish/Clio/blob/d9c0adca66124adaf70fd5523bc54bebda966a75/docs/tasks/002a-shell.md)判定。[PR #3 的 R1 已通過複驗](../reviews/002a-pr-3-retest.md)。下一份 PR 以含此修正的版本為基準。保留兩組縮窗和覆蓋模式回歸測試，並在來源樹開啟與收合時重驗關閉按鈕、捲軸與焦點。Windows 125% 實機操作仍待補驗，請將實機和模擬結果分開列明。
 
-**後續另交付 002A 多主機增補**，標明 A6–A10，並回歸 A1–A5。沿用 [PR #2 的專案與契約](https://github.com/givemefish/Clio/blob/70b62dbccdf0330b8ce085c95b835d39931ca009/docs/deliveries/002a/README.md)，不重建空殼。
+**本次交付 002A 多主機增補**，標明 A6–A10，並回歸 A1–A5。沿用 [PR #2 的專案與契約](https://github.com/givemefish/Clio/blob/70b62dbccdf0330b8ce085c95b835d39931ca009/docs/deliveries/002a/README.md)，不重建空殼。
 
 1. 先在 Clio.Application 定義來源歸屬、辨識依據、待確認清單及來源 ID 集合，擴充 Clio.Demo 的合成資料 M。保留 A、B 範例。
 2. 在 Clio.Presentation 共用一份選取狀態，測試三態、標籤、計數、分頁與晚到回應。Clio.Desktop 接上確認表格、可收合樹、主機欄及來源明細。
