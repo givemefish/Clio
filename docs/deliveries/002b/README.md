@@ -120,9 +120,10 @@ Linux 略過的是 `Locked_directory_is_reported_and_retried`，它依賴 Window
 | 執行（2027-01-01，`claude/project-thread-r6yt77`） | 結果 | 時間 |
 | --- | --- | --- |
 | [53131018123](https://github.com/givemefish/Clio/actions/runs/53131018123) | 通過 25、失敗 1。測試找不到名為 `duckdb.dll` 的模組，改以完整路徑比對 | 52 秒 |
-| [53131185440](https://github.com/givemefish/Clio/actions/runs/53131185440) | 通過 26。執行前以防火牆封鎖 `dotnet` 與 `testhost` 對外連線，並確認 `dotnet` 無法連到 NuGet | 59 秒 |
+| [53131185440](https://github.com/givemefish/Clio/actions/runs/53131185440) | 通過 26。連線檢查的指令用法有誤，無法證明已離線，因此重跑 | 59 秒 |
+| [53131452484](https://github.com/givemefish/Clio/actions/runs/53131452484) | 同一測試行程在封鎖前可連到 NuGet，以防火牆封鎖 `dotnet` 與 `testhost` 後無法連線，此時 26 項全部通過。另計連線檢查 1 項 | 56 秒 |
 
-執行前核對儲存庫為公開、沒有進行中的工作，每次限時 5 分鐘。執行前當日已有 16 次，共 18 次，依公開儲存庫計價估算為 0 元。
+執行前核對儲存庫為公開、沒有進行中的工作，每次限時 5 分鐘。執行前當日已有 16 次，共 19 次，依公開儲存庫計價估算為 0 元。
 
 ## 大量資料量測
 
