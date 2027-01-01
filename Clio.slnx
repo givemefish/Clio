@@ -9,6 +9,7 @@
     <Project Path="src/Clio.W3c/Clio.W3c.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Clio.Application.Tests/Clio.Application.Tests.csproj" />
     <Project Path="tests/Clio.Desktop.Tests/Clio.Desktop.Tests.csproj" />
     <Project Path="tests/Clio.Import.Tests/Clio.Import.Tests.csproj" />
     <Project Path="tests/Clio.Presentation.Tests/Clio.Presentation.Tests.csproj" />

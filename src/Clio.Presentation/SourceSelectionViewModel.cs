@@ -196,13 +196,10 @@ public sealed class SourceSelectionViewModel : ObservableObject
 
     private static SourceAttribution Normalize(SourceAttribution value) => value with
     {
-        Environment = Clean(value.Environment),
-        Host = Clean(value.Host),
-        Site = Clean(value.Site),
+        Environment = SourceNames.Clean(value.Environment),
+        Host = SourceNames.Clean(value.Host),
+        Site = SourceNames.Clean(value.Site),
     };
-
-    /// <summary>去除首尾空白，空字串視為缺值。</summary>
-    internal static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static string? NameAt(SourceAttribution value, SourceLevel level) => level switch
     {
