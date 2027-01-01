@@ -48,7 +48,11 @@ public sealed class DetailViewModel : ObservableObject
     }
 }
 
-public sealed record FieldLine(string Name, string Value);
+public sealed record FieldLine(string Name, string Value)
+{
+    /// <summary>輔助技術讀出的項目名稱。</summary>
+    public override string ToString() => $"{Name}：{Value}";
+}
 
 /// <summary>請求明細的顯示文字。</summary>
 public sealed class RequestDetailContent(RequestDetail detail, RequestRowViewModel row, TimeZoneInfo zone)

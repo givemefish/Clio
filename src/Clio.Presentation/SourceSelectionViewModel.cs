@@ -74,7 +74,20 @@ public sealed class SourceNode : ObservableObject
     public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
 
     /// <summary><see langword="null"/> 代表部分勾選。</summary>
-    public bool? IsChecked => _selectedCount == 0 ? false : _selectedCount == Ids.Count ? true : null;
+    /// <remarks>
+    /// 設定不同的值等同按一次 <see cref="ToggleCommand"/>。輔助技術的切換只改變核取方塊的值，不會觸發命令。
+    /// </remarks>
+    public bool? IsChecked
+    {
+        get => _selectedCount == 0 ? false : _selectedCount == Ids.Count ? true : null;
+        set
+        {
+            if (value != IsChecked)
+            {
+                ToggleCommand.Execute();
+            }
+        }
+    }
 
     public string CountText => $"{_selectedCount}/{Ids.Count}";
 
@@ -120,6 +133,8 @@ public sealed class SourceChip
     public string RemoveText => $"移除 {Name}";
 
     public RelayCommand RemoveCommand { get; }
+
+    public override string ToString() => Name;
 }
 
 /// <summary>來源樹、標籤、統計與查詢範圍共用的一份選取狀態。</summary>

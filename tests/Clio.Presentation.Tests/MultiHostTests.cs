@@ -123,6 +123,20 @@ public class MultiHostTests
     }
 
     [Fact]
+    public void Setting_the_check_state_changes_the_filter_once()
+    {
+        var explorer = Import(DemoScenario.MultiHost);
+        var production = explorer.Node("Production");
+
+        production.IsChecked = false;
+        Assert.Equal((3, 1), Counts(explorer));
+        production.IsChecked = false;
+        Assert.Equal((3, 1), Counts(explorer));
+        production.IsChecked = true;
+        Assert.Equal((18, 4), Counts(explorer));
+    }
+
+    [Fact]
     public void Expanding_a_node_never_changes_the_filter()
     {
         var explorer = Import(DemoScenario.MultiHost);

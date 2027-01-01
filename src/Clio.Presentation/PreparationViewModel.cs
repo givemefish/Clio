@@ -2,7 +2,11 @@ using Clio.Application;
 
 namespace Clio.Presentation;
 
-public sealed record SkippedItem(string Name, string Reason);
+// 以下型別的 ToString 是輔助技術讀出的項目名稱。
+public sealed record SkippedItem(string Name, string Reason)
+{
+    public override string ToString() => $"{Name}：{Reason}";
+}
 
 /// <summary>將儲存的規則。移除後本次不會儲存。</summary>
 public sealed class RuleItem
@@ -17,6 +21,8 @@ public sealed class RuleItem
 
     public string Text =>
         $"{Rule.Folder}：{Rule.Environment ?? DisplayText.UnknownEnvironment} / {Rule.Host ?? DisplayText.UnknownHost} / {Rule.Site ?? DisplayText.UnknownSite}";
+
+    public override string ToString() => Text;
 
     public string RemoveText => $"移除規則 {Rule.Folder}";
 
@@ -58,6 +64,8 @@ public sealed class PreparedSourceViewModel : ObservableObject
     public string Evidence => !_detectHosts && _host is null
         ? DisplayText.WithConflict("未啟用", _hasConflict)
         : DisplayText.Evidence(Attribution);
+
+    public override string ToString() => Path;
 
     public string EnvironmentLabel => $"環境，{Path}";
 

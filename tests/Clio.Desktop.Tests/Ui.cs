@@ -122,10 +122,28 @@ internal sealed class TestWindow : IDisposable
     public static async Task Idle() =>
         await Dispatcher.CurrentDispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
 
+    /// <summary>只把輸入送給自己的視窗。其他程式短暫取得前景時，最多等待兩秒搶回。</summary>
+    private async Task EnsureForeground()
+    {
+        var handle = new WindowInteropHelper(Window).Handle;
+        for (var i = 0; i < 40; i++)
+        {
+            if (Native.GetForegroundWindow() == handle)
+            {
+                return;
+            }
+
+            Window.Activate();
+            Native.SetForegroundWindow(handle);
+            await Task.Delay(50);
+        }
+
+        Assert.Fail("測試視窗不在前景，無法送出輸入。");
+    }
+
     public async Task Press(params Key[] keys)
     {
-        // 只把按鍵送給自己的視窗。
-        Assert.True(Native.GetForegroundWindow() == new WindowInteropHelper(Window).Handle, "測試視窗不在前景，無法送出按鍵。");
+        await EnsureForeground();
         foreach (var key in keys)
         {
             Native.Key(KeyInterop.VirtualKeyFromKey(key), down: true);
@@ -154,7 +172,7 @@ internal sealed class TestWindow : IDisposable
     /// <summary>以系統滑鼠輸入點選元件中央。</summary>
     public async Task Click(FrameworkElement element)
     {
-        Assert.True(Native.GetForegroundWindow() == new WindowInteropHelper(Window).Handle, "測試視窗不在前景，無法點選。");
+        await EnsureForeground();
         var point = element.PointToScreen(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
         Native.Click((int)point.X, (int)point.Y);
         await Task.Delay(60);

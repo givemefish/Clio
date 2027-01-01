@@ -266,7 +266,8 @@
                         <!-- 頁籤與內容之間的共用列，由 Tag 提供。 -->
                         <ContentPresenter DockPanel.Dock="Top" Content="{TemplateBinding Tag}"
                                           KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local" />
-                        <ContentPresenter ContentSource="SelectedContent"
+                        <!-- 名稱固定，TabItem 的 Automation Peer 以此尋找內容。 -->
+                        <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"
                                           KeyboardNavigation.TabIndex="3" KeyboardNavigation.TabNavigation="Local" />
                     </DockPanel>
                 </ControlTemplate>
