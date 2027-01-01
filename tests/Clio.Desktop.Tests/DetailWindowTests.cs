@@ -105,6 +105,9 @@ public sealed partial class RealImportTests
         Assert.DoesNotContain("t-7", text);
         Assert.Equal(0, ui.Find<ScrollViewer>("DetailScroll").ScrollableWidth);
         ui.Capture($"002e-e1-request-{width}x{height}");
+        ui.Find<ScrollViewer>("DetailScroll").ScrollToEnd();
+        await TestWindow.Idle();
+        ui.Capture($"002e-e1-fields-{width}x{height}");
 
         await ui.Press(Key.Escape);
         Assert.Equal("A.log:5", TestWindow.Focused);
@@ -139,6 +142,8 @@ public sealed partial class RealImportTests
         Assert.Contains("/a%20b/%2e", ScreenText(ui.Find<Border>("DetailPanel")));
         Check();
         await Copy();
+        ui.Find<ScrollViewer>("DetailScroll").ScrollToEnd();
+        await TestWindow.Idle();
         ui.Capture("002e-e3-masked-1360x820");
 
         // 明細內容本身也可取得焦點。
@@ -202,6 +207,7 @@ public sealed partial class RealImportTests
         queries.BeforeDetail = _ => gate.Task;
         await ui.Move(Key.Tab, "RetryDetailButton");
         await ui.Press(Key.Enter);
+        // 重試按鈕隨即消失，焦點留在明細，Esc 才能關閉。
         Assert.Equal("DetailScroll", TestWindow.Focused);
         gate.SetResult();
         await Until(() => explorer.Detail!.Content is not null);

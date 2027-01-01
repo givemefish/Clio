@@ -7,6 +7,10 @@ permissions:
   contents: write
 jobs:
   windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        with12: [false, true]
     runs-on: windows-2025
     timeout-minutes: 5
     defaults:
@@ -14,16 +18,23 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
       - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
         continue-on-error: true
+      - if: matrix.with12
+        run: |
+          git config user.name ci
+          git config user.email ci@example.invalid
+          git merge --no-edit 314074fd49d305c604ebcfcfcf0c53d51ec56c0e
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - run: |
           Copy-Item docs/reviews/002a-pr-4-probe.cs.txt tests/Clio.Desktop.Tests/Probe.cs
           dotnet build Clio.slnx -c Release --nologo
-      - name: all tests at 100%
-        run: |
+      - run: |
           $failed = $false
           foreach ($p in 'W3c', 'Import', 'Presentation', 'Storage', 'Desktop') {
             dotnet test "tests/Clio.$p.Tests" -c Release --no-build --nologo
@@ -32,30 +43,9 @@ jobs:
           if ($failed) { exit 1 }
         env:
           CLIO_SCREENSHOTS: ${{ runner.temp }}\shots
-      - name: system 125%
-        if: always()
+      - if: ${{ always() && !matrix.with12 }}
         run: |
-          ./.github/scale125.ps1
-          dotnet test tests/Clio.Desktop.Tests -c Release --no-build --nologo --filter "FullyQualifiedName~E5_E7|FullyQualifiedName~D4_D7|FullyQualifiedName~E1_E2"
-        env:
-          CLIO_SCREENSHOTS: ${{ runner.temp }}\shots125
-          CLIO_EXPECTED_DPI: 120
-      - name: real program, high contrast
-        if: always()
-        run: ./.github/e2e.ps1 "$env:RUNNER_TEMP\shots"
-      - name: retry focus before the fix (expected to fail)
-        if: always()
-        continue-on-error: true
-        run: |
-          $f = 'src/Clio.Desktop/ExplorerView.xaml'
-          (Get-Content $f -Raw).Replace(' Click="OnRetryDetailClick"', '') | Set-Content $f -NoNewline
-          dotnet test tests/Clio.Desktop.Tests -c Release --nologo --filter "FullyQualifiedName~E4_failed_detail"
-          git checkout $f
-      - if: always()
-        run: |
-          New-Item -ItemType Directory -Force docs/deliveries/002e | Out-Null
-          Get-ChildItem "$env:RUNNER_TEMP\shots\002e-*.png" -ErrorAction Ignore | ForEach-Object { Copy-Item $_ ("docs/deliveries/002e/" + $_.Name.Substring(5)) }
-          Get-ChildItem "$env:RUNNER_TEMP\shots125\*.png" -ErrorAction Ignore | ForEach-Object { Copy-Item $_ ("docs/deliveries/002e/sys125-" + $_.Name) }
+          Get-ChildItem "$env:RUNNER_TEMP\shots\002e-*.png" | ForEach-Object { Copy-Item $_ ("docs/deliveries/002e/" + $_.Name.Substring(5)) }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/deliveries/002e

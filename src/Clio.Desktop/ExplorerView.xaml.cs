@@ -342,10 +342,6 @@ public partial class ExplorerView : UserControl
         // 重試後按鈕會消失，由清單接住焦點。
         Dispatcher.BeginInvoke(DispatcherPriority.Input, FocusList);
 
-    private void OnRetryDetailClick(object sender, RoutedEventArgs e) =>
-        // 重試後按鈕會消失，由明細內容接住焦點，Esc 才能繼續關閉明細。
-        Dispatcher.BeginInvoke(DispatcherPriority.Input, () => DetailScroll.Focus());
-
     private void OnListSizeChanged(object sender, SizeChangedEventArgs e)
     {
         // GridView 沒有比例寬度，由路徑欄吸收剩餘空間。過窄時改為水平捲動。
