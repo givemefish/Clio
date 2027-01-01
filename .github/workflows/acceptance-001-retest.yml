@@ -1,0 +1,37 @@
+name: Clio 001 retest R1 R2
+on:
+  push:
+    branches: [acceptance/001-retest-fad4361]
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: windows-2025
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Select installed .NET 10 SDK
+        shell: pwsh
+        run: |
+          $sdk = dotnet --list-sdks | Where-Object { $_ -match '^10\.0\.\d+ ' } | Select-Object -Last 1
+          if (!$sdk) { throw 'No .NET 10 SDK' }
+          @{ sdk = @{version = $sdk.Split(' ')[0]} } | ConvertTo-Json | Set-Content global.json
+          dotnet --version
+      - name: Build and run original tests
+        shell: pwsh
+        run: |
+          dotnet build -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet test -c Release
+      - name: Independent acceptance checks
+        if: always()
+        run: dotnet run --project qa001/Probe.csproj -c Release
+      - name: Validate both HTTP codes with a generated fixture
+        if: success()
+        shell: pwsh
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP 'synthetic-w3c.log'
+          @('#Fields: date time cs-method cs-uri-stem sc-status','2026-08-01 07:11:22 GET /clio-ok.txt 200','2026-08-01 07:11:23 GET /clio-missing.txt 404') | Set-Content -Encoding utf8 $fixture
+          dotnet run --project qa001/Probe.csproj -c Release --no-build -- "$fixture"
