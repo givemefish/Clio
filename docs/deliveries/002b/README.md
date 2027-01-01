@@ -1,6 +1,6 @@
 # 002B 交付說明 · DuckDB 儲存與查詢
 
-**狀態**　待 Codex 驗收。對應[任務書](../../tasks/002b-storage.md)與[架構契約](../../design/002-architecture.md)。以 [PR #4](https://github.com/givemefish/Clio/pull/4) 的 `1e086b6` 為基礎，只新增契約，沒有修改 002A 的既有型別與畫面。畫面仍使用示範資料，接入由 002C 處理。
+**狀態**　驗收問題 [R1](#驗收修正-r1)已修正，待 Codex 複驗。對應[任務書](../../tasks/002b-storage.md)與[架構契約](../../design/002-architecture.md)。以 [PR #4](https://github.com/givemefish/Clio/pull/4) 的 `1e086b6` 為基礎，只新增契約，沒有修改 002A 的既有型別與畫面。畫面仍使用示範資料，接入由 002C 處理。
 
 ## 變更摘要
 
@@ -45,10 +45,10 @@ await store.ReleaseAsync(oldSession);                                 // 結束�
 | 資料表 | 欄位 |
 | --- | --- |
 | `sources` | `source_id`、`source_order`、`display_name`、`environment`、`host`、`site`、`host_evidence`、`has_conflict`、`request_count`、`issue_count` |
-| `requests` | `source_id`、`source_order`、`line_number`、`time_utc`、`method`、`uri_stem`、`status`、`sub_status`、`win32_status`、`bytes_sent`、`bytes_received`、`time_taken_ms`、`client_ip`、`field_names[]`、`field_values[]` |
+| `requests` | `source_id`、`source_order`、`line_number`、`time_utc_ticks`、`method`、`uri_stem`、`status`、`sub_status`、`win32_status`、`bytes_sent`、`bytes_received`、`time_taken_ms`、`client_ip`、`field_names[]`、`field_values[]` |
 | `issues` | `source_id`、`source_order`、`line_number`、`kind`、`field_name` |
 
-- 行號、計數、Win32、位元組與耗時為 `BIGINT`。未記錄為 `NULL`。`time_utc` 為 `TIMESTAMP`，內容是 UTC。
+- 行號、計數、Win32、位元組與耗時為 `BIGINT`。未記錄為 `NULL`。`time_utc_ticks` 為 `BIGINT`，內容是 .NET 的 UTC ticks（100 奈秒）。
 - 欄位明細與摘要放在同一張表。DuckDB 為欄式儲存，清單查詢不會讀取沒有投影的欄位。
 - `source_order` 重複存放，排序時不需連結來源表。
 - 沒有建立主鍵索引，改在結束寫入時以一次查詢檢查重複，避免索引佔用記憶體並拖慢寫入。
@@ -71,12 +71,12 @@ await store.ReleaseAsync(oldSession);                                 // 結束�
 ```text
 ╭─ Top N ──────────────────────────────╮
 │ Top: 200                             │
-│ Order By: time_utc ASC, #7 ASC,      │
-│           line_number ASC            │
+│ Order By: time_utc_ticks ASC,        │
+│           #7 ASC, line_number ASC    │
 ╰───────────────────┬──────────────────╯
 ╭─ Seq Scan ────────┴──────────────────╮
 │ Projections: source_id, line_number, │
-│              time_utc, method,       │
+│              time_utc_ticks, method, │
 │              uri_stem, status,       │
 │              time_taken_ms,          │
 │              source_order            │
@@ -145,7 +145,7 @@ Linux 容器、4 核心、記憶體 15 GB。8 個來源、每筆 14 個欄位，
 ## 採用的解讀與限制
 
 - **總數**　結束寫入時已核對，查詢直接加總來源摘要，不重新掃描。
-- **時間精度**　到微秒。001 可接受 7 位小數秒，第 7 位會捨去。IIS 預設記錄到秒。
+- **時間統計**　時間以 ticks 儲存。003 要在 SQL 依時段分組時，可直接對 ticks 做整數運算，或換算為 `TIMESTAMP`。
 - **磁碟空間不足**　依失敗當下的剩餘空間是否低於 16 MB 判斷，因為系統錯誤文字會隨 Windows 語言改變。
 - **查詢取消**　若取消恰好發生在陳述式啟動的瞬間，DuckDB 可能執行完該次查詢才傳回取消。
 
@@ -154,3 +154,16 @@ Linux 容器、4 核心、記憶體 15 GB。8 個來源、每筆 14 個欄位，
 - **Windows 上的大量資料與磁碟空間不足**　只在 Linux 量測。
 - **真實解析與遮罩**　測試資料為手寫的預期結果，遮罩規則由 002C 套用。
 - **當機後的殘留暫存**　依架構規格另議。
+
+## 驗收修正 R1
+
+依[驗收報告](https://github.com/givemefish/Clio/blob/1b795792273d9aedd7c4fcaec66cbc29878fdda0/docs/reviews/002b-pr-5.md)修正微秒截斷改變請求順序的問題。時間改以 UTC ticks 儲存與排序，讀取時還原原值。001 接受的七位小數秒與全部年份都能完整保留。
+
+回歸測試為 `R1_times_one_tick_apart_keep_their_order_and_value`，涵蓋跨來源相差一個 tick、同一 tick、缺時置末、最小與最大時間、跨頁讀取與明細往返。這項測試與驗收補測在修正前都失敗，修正後都通過。
+
+| 環境 | 專案 | 通過 | 失敗 | 略過 |
+| --- | --- | ---: | ---: | ---: |
+| [Windows Server 2025 x64](https://github.com/givemefish/Clio/actions/runs/53149967071)，`bdb785d` | Storage，含未修改的驗收補測 1 項 | 28 | 0 | 0 |
+| Ubuntu 24.04 x64 | 同上 | 27 | 0 | 1 |
+
+Release 建置 0 警告、0 錯誤。重測 100 萬筆，讀取時間與修正前相近（第 1 頁 3.6 ms、深頁 27 ms），資料庫大小不變。此次執行前核對儲存庫為公開、沒有進行中的工作，當日第 20 次，依公開儲存庫計價估算為 0 元。
