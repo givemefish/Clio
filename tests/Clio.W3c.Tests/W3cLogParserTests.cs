@@ -145,6 +145,39 @@ public class W3cLogParserTests
         Assert.Equal(1, Assert.IsType<W3cLogEntry>(results[1]).TimeTakenMilliseconds);
     }
 
+    // 驗收 R2：long.TryParse 會忽略尾端的 NUL，損壞的值不能算成功。
+    [Theory]
+    [InlineData("sc-status")]
+    [InlineData("sc-substatus")]
+    [InlineData("sc-win32-status")]
+    [InlineData("sc-bytes")]
+    [InlineData("cs-bytes")]
+    [InlineData("time-taken")]
+    public async Task Numbers_containing_nul_are_reported_and_parsing_continues(string field)
+    {
+        foreach (var value in new[] { "12\0", "12\0\0", "\012", "1\02", "\0" })
+        {
+            var results = await Parse($"#Fields: {field}\n{value}\n9");
+
+            Assert.Equal(2, results.Count);
+            var error = Assert.IsType<W3cParseError>(results[0]);
+            Assert.Equal((W3cParseErrorKind.InvalidNumber, field, 2L), (error.Kind, error.FieldName, error.LineNumber));
+            Assert.DoesNotContain('\0', error.ToString());
+            Assert.DoesNotContain("12", error.Message.Replace(field, ""));
+            var entry = Assert.IsType<W3cLogEntry>(results[1]);
+            Assert.Equal("9", entry.GetValue(field));
+        }
+    }
+
+    [Theory]
+    [InlineData("2026-08-01\0 14:00:00")]
+    [InlineData("2026-08-01 14:00:00\0")]
+    public async Task Date_time_containing_nul_is_reported(string row)
+    {
+        var error = Assert.IsType<W3cParseError>(Assert.Single(await Parse($"#Fields: date time\n{row}")));
+        Assert.Equal(W3cParseErrorKind.InvalidDateTime, error.Kind);
+    }
+
     [Fact]
     public async Task Status_beyond_32_bits_is_an_error_not_truncated()
     {
@@ -190,6 +223,46 @@ public class W3cLogParserTests
 
         Assert.Equal([2, 3], results.Select(r => r.LineNumber));
         Assert.Equal("/a\rb", Assert.IsType<W3cLogEntry>(results[0]).GetValue("cs-uri-stem"));
+    }
+
+    // 驗收 R1：CR 只有在 LF 之前才是換行的一部分。
+    [Theory]
+    [InlineData("abc\r\n", "abc")]
+    [InlineData("abc\n", "abc")]
+    [InlineData("abc\r", "abc\r")]
+    [InlineData("abc", "abc")]
+    public async Task Carriage_return_is_removed_only_before_line_feed(string row, string expected)
+    {
+        foreach (var chunkSize in new[] { 1, int.MaxValue })
+        {
+            var stream = new ChunkedStream(Encoding.UTF8.GetBytes($"#Fields: x-trace\n{row}"), chunkSize);
+            var entry = Assert.IsType<W3cLogEntry>(Assert.Single(await Collect(new W3cLogParser().ParseAsync(stream, "x"))));
+
+            Assert.Equal(2, entry.LineNumber);
+            Assert.Equal(expected, entry.GetRawValue("x-trace"));
+        }
+    }
+
+    // 驗收 R1：檔尾的 CR 是資料，計入單行長度。
+    [Theory]
+    [InlineData(99, "\r", true)]
+    [InlineData(100, "\r", false)]
+    [InlineData(100, "\r\n", true)]
+    [InlineData(100, "", true)]
+    public async Task Trailing_carriage_return_counts_toward_the_length_limit(int length, string ending, bool accepted)
+    {
+        var text = $"#Fields: x-trace\n{new string('a', length)}{ending}";
+        foreach (var chunkSize in new[] { 1, int.MaxValue })
+        {
+            var stream = new ChunkedStream(Encoding.UTF8.GetBytes(text), chunkSize);
+            var result = Assert.Single(await Collect(new W3cLogParser(maxLineLength: 100).ParseAsync(stream, "x")));
+
+            Assert.Equal(accepted, result is W3cLogEntry);
+            if (result is W3cParseError error)
+            {
+                Assert.Equal(W3cParseErrorKind.LineTooLong, error.Kind);
+            }
+        }
     }
 
     [Theory]

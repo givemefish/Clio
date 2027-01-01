@@ -29,7 +29,9 @@ internal sealed class LineReader(TextReader reader, int maxLineLength)
             if (newline >= 0)
             {
                 newline += scanned;
-                Complete(newline, longLinePrefix);
+                // CR 只有在 LF 之前才是換行的一部分，檔尾單獨的 CR 屬於資料。
+                var end = newline > _start && _buffer[newline - 1] == '\r' ? newline - 1 : newline;
+                Complete(end, longLinePrefix);
                 _start = newline + 1;
                 return true;
             }
@@ -63,11 +65,6 @@ internal sealed class LineReader(TextReader reader, int maxLineLength)
 
     private void Complete(int end, string? longLinePrefix)
     {
-        if (end > _start && _buffer[end - 1] == '\r')
-        {
-            end--;
-        }
-
         LineNumber++;
         IsTooLong = longLinePrefix is not null || end - _start > maxLineLength;
         Line = longLinePrefix ?? (IsTooLong ? Prefix(_start, end) : new string(_buffer, _start, end - _start));

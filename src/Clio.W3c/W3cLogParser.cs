@@ -185,7 +185,10 @@ public sealed class W3cLogParser
                 return null;
             }
 
-            if (long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number <= max)
+            // long.TryParse 會忽略尾端的 NUL，因此先確認全部都是數字。
+            if (!text.ContainsAnyExceptInRange('0', '9')
+                && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+                && number <= max)
             {
                 return number;
             }
