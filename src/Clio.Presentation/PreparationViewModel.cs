@@ -29,6 +29,7 @@ public sealed class PreparedSourceViewModel : ObservableObject
     private readonly Action _edited;
     private LogSource _source;
     private bool _detectHosts;
+    private bool _hasConflict;
     private string? _environment;
     private string? _host;
     private string? _site;
@@ -37,10 +38,11 @@ public sealed class PreparedSourceViewModel : ObservableObject
     {
         _source = source;
         _detectHosts = detectHosts;
+        _hasConflict = source.Attribution.HasConflict;
         _edited = edited;
     }
 
-    internal string Key => _source.FullPath;
+    internal string Folder => _source.Folder;
 
     public string Path => _source.PreviewPath;
 
@@ -50,9 +52,12 @@ public sealed class PreparedSourceViewModel : ObservableObject
 
     public string Site { get => _site ?? _source.Attribution.Site ?? ""; set => Edit(ref _site, value); }
 
-    public bool HasConflict => _source.Attribution.HasConflict;
+    /// <summary>已知的衝突。關閉自動辨識不會重新判斷，因此沿用先前的結果。</summary>
+    public bool HasConflict => _hasConflict;
 
-    public string Evidence => !_detectHosts && _host is null ? "未啟用" : DisplayText.Evidence(Attribution);
+    public string Evidence => !_detectHosts && _host is null
+        ? DisplayText.WithConflict("未啟用", _hasConflict)
+        : DisplayText.Evidence(Attribution);
 
     public string EnvironmentLabel => $"環境，{Path}";
 
@@ -76,6 +81,7 @@ public sealed class PreparedSourceViewModel : ObservableObject
     {
         _source = source;
         _detectHosts = detectHosts;
+        _hasConflict = source.Attribution.HasConflict || (!detectHosts && _hasConflict);
         Raise(nameof(Environment), nameof(Host), nameof(Site), nameof(HasConflict), nameof(Evidence));
     }
 
@@ -95,8 +101,8 @@ public sealed class PreparationViewModel : ObservableObject
     private readonly ISourcePreparer _preparer;
     private readonly IReadOnlyList<string> _paths;
     private readonly Action _stateChanged;
-    private readonly Dictionary<string, PreparedSourceViewModel> _known = [];
-    private readonly HashSet<FolderRule> _removedRules = [];
+    private readonly Dictionary<string, PreparedSourceViewModel> _known = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _removedRules = new(StringComparer.OrdinalIgnoreCase);
 
     private int _version;
     private bool _recursive;
@@ -133,7 +139,21 @@ public sealed class PreparationViewModel : ObservableObject
 
     public bool IsEmpty => _rows.Count == 0;
 
-    public bool HasConflicts => _rows.Any(r => r.HasConflict);
+    /// <summary>衝突檔案的處理狀況，沒有衝突時為 <see langword="null"/>。</summary>
+    public string? ConflictText
+    {
+        get
+        {
+            var conflicts = _rows.Where(r => r.HasConflict).ToList();
+            var open = conflicts.Count(r => r.Attribution.Host is null);
+            var resolved = conflicts.Count - open;
+            var text = (open > 0 ? $"{open} 個檔案的主機名稱互相衝突，目前未指定主機。可在主機欄輸入正確名稱。" : "")
+                + (resolved > 0 ? $"{resolved} 個檔案的主機名稱互相衝突，已採用手動指定的主機。" : "");
+            return text.Length == 0 ? null : text;
+        }
+    }
+
+    public bool HasConflicts => ConflictText is not null;
 
     public bool ReplacesResults { get; }
 
@@ -172,6 +192,8 @@ public sealed class PreparationViewModel : ObservableObject
         {
             if (Set(ref _saveRules, value))
             {
+                // 重新勾選時再次列出先前移除的規則。
+                _removedRules.Clear();
                 RaiseRules();
             }
         }
@@ -181,7 +203,7 @@ public sealed class PreparationViewModel : ObservableObject
     public IReadOnlyList<RuleItem> Rules => _saveRules
         ? [.. CandidateRules().Select(rule => new RuleItem(rule, () =>
         {
-            _removedRules.Add(rule);
+            _removedRules.Add(rule.Folder);
             RaiseRules();
         }))]
         : [];
@@ -241,7 +263,7 @@ public sealed class PreparationViewModel : ObservableObject
             else
             {
                 // 保留暫時移出清單的列，重新勾選遞迴時手動值仍在。
-                _known[source.FullPath] = row = new(source, _detectHosts, RaiseRules);
+                _known[source.FullPath] = row = new(source, _detectHosts, OnEdited);
             }
 
             rows.Add(row);
@@ -249,22 +271,26 @@ public sealed class PreparationViewModel : ObservableObject
 
         Rows = rows;
         Skipped = [.. preparation.Skipped.Select(s => new SkippedItem(s.DisplayName, DisplayText.Skip(s.Reason)))];
-        Raise(nameof(HasSkipped), nameof(SkippedTitle), nameof(CountText), nameof(IsEmpty), nameof(HasConflicts));
+        Raise(nameof(HasSkipped), nameof(SkippedTitle), nameof(CountText), nameof(IsEmpty), nameof(HasConflicts), nameof(ConflictText));
+        RaiseRules();
+    }
+
+    private void OnEdited()
+    {
+        Raise(nameof(ConflictText));
         RaiseRules();
     }
 
     private void RaiseRules() => Raise(nameof(Rules), nameof(RulesText));
 
-    /// <summary>同一資料夾的檔案歸屬一致時才能以一條規則表示。</summary>
+    /// <summary>同一資料夾的檔案歸屬一致時才能以一條規則表示。名稱不分大小寫，採先出現的寫法。</summary>
     private IEnumerable<FolderRule> CandidateRules() => _rows
-        .GroupBy(r => FolderOf(r.Path), StringComparer.OrdinalIgnoreCase)
-        .Where(g => g.Key.Length > 0 && g.Any(r => r.IsEdited))
+        .GroupBy(r => r.Folder, StringComparer.OrdinalIgnoreCase)
+        .Where(g => g.Key.Length > 0 && g.Any(r => r.IsEdited) && !_removedRules.Contains(g.Key))
         .Select(g => g
             .Select(r => new FolderRule(g.Key, r.Attribution.Environment, r.Attribution.Host, r.Attribution.Site))
-            .Distinct()
+            .DistinctBy(r => (r.Environment?.ToUpperInvariant(), r.Host?.ToUpperInvariant(), r.Site?.ToUpperInvariant()))
             .ToList())
-        .Where(rules => rules.Count == 1 && !_removedRules.Contains(rules[0]))
+        .Where(rules => rules.Count == 1)
         .Select(rules => rules[0]);
-
-    private static string FolderOf(string path) => path[..Math.Max(0, path.LastIndexOfAny(['\\', '/']))];
 }

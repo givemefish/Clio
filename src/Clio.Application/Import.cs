@@ -11,6 +11,10 @@ public sealed record SourceSummary(
 public sealed record SessionSummary(SessionId Id, IReadOnlyList<SourceSummary> Sources);
 
 /// <summary>把資料夾對應到固定歸屬的本機規則。</summary>
+/// <param name="Folder"><see cref="LogSource.Folder"/>，比對時不分大小寫。</param>
+/// <param name="Environment">環境。</param>
+/// <param name="Host">主機。</param>
+/// <param name="Site">站台。</param>
 public sealed record FolderRule(string Folder, string? Environment, string? Host, string? Site);
 
 /// <summary>使用者確認後的匯入內容。</summary>

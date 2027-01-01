@@ -259,7 +259,7 @@ public class MultiHostTests
 
         preparation.SaveRules = true;
         Assert.Equal(
-            [@"Logs\Production\WEB02\W3SVC1：Production / NEW02 / W3SVC1", @"Logs\Production\WEB03\W3SVC1：Production / NEW03 / W3SVC1"],
+            [@"C:\Demo\MultiHost\Logs\Production\WEB02\W3SVC1：Production / NEW02 / W3SVC1", @"C:\Demo\MultiHost\Logs\Production\WEB03\W3SVC1：Production / NEW03 / W3SVC1"],
             preparation.Rules.Select(r => r.Text));
         preparation.Rules[1].RemoveCommand.Execute();
         Assert.Single(preparation.Rules);
@@ -278,7 +278,7 @@ public class MultiHostTests
         shell.Preparation!.Rows[3].Host = "NEW02";
         shell.Preparation.SaveRules = true;
         shell.StartImportCommand.Execute();
-        Assert.Equal(new(@"Logs\Production\WEB02\W3SVC1", "Production", "NEW02", "W3SVC1"), Assert.Single(_demo.SavedRules));
+        Assert.Equal(new(@"C:\Demo\MultiHost\Logs\Production\WEB02\W3SVC1", "Production", "NEW02", "W3SVC1"), Assert.Single(_demo.SavedRules));
     }
 
     [Theory]

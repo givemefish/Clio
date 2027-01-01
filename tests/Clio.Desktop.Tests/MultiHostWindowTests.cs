@@ -54,6 +54,75 @@ public partial class MainWindowTests
         Assert.Equal(("18", "4"), Counts(ui));
     });
 
+    [Theory]
+    [InlineData(560, 480)]
+    [InlineData(1024, 700)]
+    [InlineData(1360, 820)]
+    public Task R5_every_row_stays_editable_with_rules_and_skipped_items(int width, int height) => UiThread.Run(async () =>
+    {
+        using var ui = new TestWindow(width, height);
+        await ui.Open(DemoScenario.MultiHost, folder: true);
+        var preparation = ui.Shell.Preparation!;
+        preparation.Rows[3].Host = "WEB05";
+        ui.Find<CheckBox>("SaveRulesBox").Focus();
+        await ui.Press(Key.Space);
+        Assert.Single(ui.Find<ItemsControl>("RuleItems").Items);
+        Assert.True(ui.Find<ItemsControl>("PreparedRows").ActualHeight >= 120);
+        Assert.True(ui.Find<ScrollViewer>("TableScroll").ViewportHeight >= 156);
+
+        // 只用 Tab 走過移除按鈕與全部 21 個輸入欄，每次焦點都要看得到。
+        await ui.Press(Key.Tab);
+        AssertFocusVisible(ui);
+        for (var row = 0; row < 7; row++)
+        {
+            foreach (var label in new[] { "環境", "主機", "站台" })
+            {
+                await ui.Press(Key.Tab);
+                Assert.Equal($"{label}，{preparation.Rows[row].Path}", TestWindow.Focused);
+                AssertFocusVisible(ui);
+                AssertInside(ui, ui.Find<Button>("StartImportButton"));
+                AssertInside(ui, ui.Find<Button>("BackButton"));
+            }
+
+            if (row == 3)
+            {
+                ui.Capture($"26-confirm-edit-{width}x{height}");
+            }
+        }
+
+        // 最後一列可以修改，接著到返回與開始匯入。
+        await ui.Press(Key.LeftShift, Key.Tab);
+        await ui.Press(Key.D9);
+        Assert.Equal("9", preparation.Rows[6].Host);
+        await ui.Press(Key.Tab);
+        await ui.Press(Key.Tab);
+        Assert.Equal("BackButton", TestWindow.Focused);
+        await ui.Press(Key.Tab);
+        Assert.Equal("StartImportButton", TestWindow.Focused);
+
+        ui.Find<CheckBox>("DetectHostsBox").Focus();
+        await TestWindow.Idle();
+        AssertFocusVisible(ui);
+        Assert.True(preparation.SaveRules);
+    });
+
+    private static void AssertFocusVisible(TestWindow ui)
+    {
+        var element = (FrameworkElement)Keyboard.FocusedElement;
+        foreach (var name in new[] { "PreparationScroll", "TableScroll" })
+        {
+            var area = ui.Find<ScrollViewer>(name);
+            if (!element.IsDescendantOf(area))
+            {
+                continue;
+            }
+
+            var bounds = element.TransformToAncestor(area).TransformBounds(new Rect(element.RenderSize));
+            bounds.Inflate(-1, -1);
+            Assert.True(new Rect(area.RenderSize).Contains(bounds), $"{TestWindow.Focused} 在 {name} 之外：{bounds}，可見範圍 {area.RenderSize}");
+        }
+    }
+
     [Fact]
     public Task A6_source_panel_opens_by_host_count_and_remembers_a_manual_collapse() => UiThread.Run(async () =>
     {

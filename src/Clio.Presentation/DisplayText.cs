@@ -47,8 +47,10 @@ internal static class DisplayText
             HostEvidence.ServerIpMap => "IP 對照",
             _ => "無法辨識",
         };
-        return value.HasConflict ? text + "，主機名稱衝突" : text;
+        return WithConflict(text, value.HasConflict);
     }
+
+    public static string WithConflict(string text, bool hasConflict) => hasConflict ? text + "，主機名稱衝突" : text;
 
     public static string Failure(ImportFailureReason reason) => reason switch
     {

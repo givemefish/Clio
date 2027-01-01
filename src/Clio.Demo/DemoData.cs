@@ -15,6 +15,20 @@ internal static class DemoData
 {
     private const string DailyLog = "u_ex260801.log";
 
+    private static readonly Lazy<Dictionary<string, (DemoScenario Scenario, DemoFile File)>> ByFullPath = new(() =>
+    {
+        var files = new Dictionary<string, (DemoScenario, DemoFile)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var scenario in Enum.GetValues<DemoScenario>())
+        {
+            foreach (var file in Files(scenario))
+            {
+                files.TryAdd(FullPath(scenario, file), (scenario, file));
+            }
+        }
+
+        return files;
+    });
+
     private static readonly HashSet<string> VisibleFields =
     [
         "date", "time", "cs-method", "cs-uri-stem", "sc-status", "sc-substatus",
@@ -36,6 +50,13 @@ internal static class DemoData
             n + 1, null, $"/item/{n}", 200, null, ("sc-status", "200"), ("cs-uri-stem", $"/item/{n}")))], [])],
         _ => Samples(),
     };
+
+    /// <summary>虛構的完整路徑，只作為識別，不會開啟。</summary>
+    public static string FullPath(DemoScenario scenario, DemoFile file) =>
+        file.Path.StartsWith(@"\\", StringComparison.Ordinal) ? file.Path : $@"C:\Demo\{scenario}\{file.Path}";
+
+    public static bool TryFind(string fullPath, out (DemoScenario Scenario, DemoFile File) found) =>
+        ByFullPath.Value.TryGetValue(fullPath, out found);
 
     private static DemoFile[] Samples() =>
     [

@@ -51,13 +51,4 @@ public static class DemoPath
         return path.StartsWith(Prefix, StringComparison.Ordinal)
             && Enum.TryParse(path[Prefix.Length..].Split('/')[0], out scenario);
     }
-
-    /// <summary>來源檔案的路徑，記錄情境與檔案索引。</summary>
-    internal static string ForFile(DemoScenario scenario, int index) => $"{Prefix}{scenario}/{index}";
-
-    internal static bool TryParseFile(string path, out DemoScenario scenario, out int index)
-    {
-        index = 0;
-        return TryParse(path, out scenario, out _) && int.TryParse(path[(path.LastIndexOf('/') + 1)..], out index);
-    }
 }

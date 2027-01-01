@@ -74,7 +74,7 @@ public sealed class DemoBackend(Func<TimeSpan, CancellationToken, Task>? delay =
                 var attribution = request.DetectHosts
                     ? file.Attribution
                     : file.Attribution with { Host = null, Evidence = HostEvidence.None, HasConflict = false };
-                sources.Add(new(index + 1, index, file.Name, DemoPath.ForFile(found, index), file.Path, attribution));
+                sources.Add(new(index + 1, index, file.Name, DemoData.FullPath(found, file), file.Path, attribution));
             }
 
             if (demoFolder)
@@ -99,12 +99,13 @@ public sealed class DemoBackend(Func<TimeSpan, CancellationToken, Task>? delay =
         var files = new List<(LogSource Source, DemoFile File)>();
         foreach (var source in request.Sources)
         {
-            if (!DemoPath.TryParseFile(source.FullPath, out scenario, out var index))
+            if (!DemoData.TryFind(source.FullPath, out var found))
             {
                 return new ImportOutcome.Failed(ImportFailureReason.FileNotFound, source.DisplayName);
             }
 
-            files.Add((source, DemoData.Files(scenario)[index]));
+            scenario = found.Scenario;
+            files.Add((source, found.File));
         }
 
         long requests = 0;
@@ -135,17 +136,12 @@ public sealed class DemoBackend(Func<TimeSpan, CancellationToken, Task>? delay =
         }
         catch (OperationCanceledException)
         {
-            if (scenario == DemoScenario.Slow)
-            {
-                await _delay(SlowCleanup, CancellationToken.None);
-            }
-
-            return new ImportOutcome.Canceled();
+            return await CancelAsync(scenario);
         }
 
         var id = new SessionId(Guid.NewGuid());
         var order = files.ToDictionary(f => f.Source.Id, f => f.Source.Order);
-        _sessions[id] = new(
+        var session = new Session(
             [.. files
                 .SelectMany(f => f.File.Requests.Select(r => r with
                 {
@@ -158,6 +154,14 @@ public sealed class DemoBackend(Func<TimeSpan, CancellationToken, Task>? delay =
                 .SelectMany(f => f.File.Issues.Select(i => i with { Key = new(id, f.Source.Id, i.Key.LineNumber) }))
                 .OrderBy(i => order[i.Key.SourceId])
                 .ThenBy(i => i.Key.LineNumber)]);
+
+        // 最後一次進度回報之後、發布之前仍可取消。發布後才收到的取消不生效。
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return await CancelAsync(scenario);
+        }
+
+        _sessions[id] = session;
         if (request.RulesToSave.Count > 0)
         {
             SavedRules = request.RulesToSave;
@@ -166,6 +170,16 @@ public sealed class DemoBackend(Func<TimeSpan, CancellationToken, Task>? delay =
         return new ImportOutcome.Completed(new(id,
             [.. files.Select(f => new SourceSummary(
                 f.Source.Id, f.Source.DisplayName, f.Source.Attribution, f.File.Requests.Count, f.File.Issues.Count))]));
+    }
+
+    private async Task<ImportOutcome> CancelAsync(DemoScenario scenario)
+    {
+        if (scenario == DemoScenario.Slow)
+        {
+            await _delay(SlowCleanup, CancellationToken.None);
+        }
+
+        return new ImportOutcome.Canceled();
     }
 
     public Task<Page<RequestSummary>> GetRequestsAsync(PageQuery query, CancellationToken cancellationToken) =>

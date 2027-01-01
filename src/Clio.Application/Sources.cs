@@ -27,7 +27,7 @@ public enum HostEvidence
 /// <param name="Host">主機。</param>
 /// <param name="Site">站台。</param>
 /// <param name="Evidence">主機的判定依據。</param>
-/// <param name="HasConflict">同一依據對應多台主機。未手動指定時主機為 <see langword="null"/>，手動指定後仍保留此標記。</param>
+/// <param name="HasConflict">已知同一依據對應多台主機。未手動指定時主機為 <see langword="null"/>。手動指定、清空或關閉自動辨識後仍保留此標記。</param>
 public sealed record SourceAttribution(string? Environment, string? Host, string? Site, HostEvidence Evidence, bool HasConflict = false)
 {
     public static readonly SourceAttribution Unknown = new(null, null, null, HostEvidence.None);
@@ -37,11 +37,23 @@ public sealed record SourceAttribution(string? Environment, string? Host, string
 /// <param name="Id">同一次匯入內唯一。同名但不同目錄的檔案各有自己的 ID。</param>
 /// <param name="Order">匯入順序，從 0 開始且不重複，也是同時刻請求與問題清單的排序鍵。</param>
 /// <param name="DisplayName">檔名。同組重名時由畫面附加來源序號。</param>
-/// <param name="FullPath">供開檔與去重使用，不寫入工作階段或診斷。</param>
+/// <param name="FullPath">正規化的完整路徑，供開檔、去重與辨識資料夾使用。比對時不分大小寫。不寫入工作階段或診斷。</param>
 /// <param name="PreviewPath">只在匯入前的確認表格顯示的路徑，可為相對路徑。</param>
 /// <param name="Attribution">目前的歸屬。</param>
 public sealed record LogSource(
-    int Id, int Order, string DisplayName, string FullPath, string PreviewPath, SourceAttribution Attribution);
+    int Id, int Order, string DisplayName, string FullPath, string PreviewPath, SourceAttribution Attribution)
+{
+    /// <summary>檔案所在的完整資料夾，是對應規則的識別。不同根目錄下的相同相對路徑不會混淆。</summary>
+    public string Folder
+    {
+        get
+        {
+            var folder = FullPath[..Math.Max(0, FullPath.LastIndexOfAny(['\\', '/']))];
+            // 磁碟根目錄須保留分隔線，「C:」代表的是該磁碟的目前目錄。
+            return folder.EndsWith(':') ? folder + '\\' : folder;
+        }
+    }
+}
 
 /// <summary>未納入匯入的原因。</summary>
 public enum SkipReason

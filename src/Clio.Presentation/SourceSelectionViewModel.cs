@@ -127,12 +127,14 @@ public sealed class SourceSelectionViewModel : ObservableObject
 {
     private readonly List<SourceSummary> _sources;
     private readonly Dictionary<int, SourceInfo> _infos = [];
+    private readonly Dictionary<int, (int Number, SourceAttribution Attribution)> _byId;
     private readonly HashSet<string> _hostsInSeveralEnvironments;
     private HashSet<int> _selected = [];
 
     internal SourceSelectionViewModel(IReadOnlyList<SourceSummary> sources)
     {
         _sources = [.. sources.Select(s => s with { Attribution = Normalize(s.Attribution) })];
+        _byId = _sources.Index().ToDictionary(s => s.Item.SourceId, s => (s.Index + 1, s.Item.Attribution));
         _hostsInSeveralEnvironments = _sources
             .GroupBy(s => s.Attribution.Host ?? "", Names)
             .Where(g => g.Select(s => s.Attribution.Environment ?? "").Distinct(Names).Skip(1).Any())
@@ -208,7 +210,8 @@ public sealed class SourceSelectionViewModel : ObservableObject
     {
         if (level == SourceLevel.File)
         {
-            return [.. sources.Select(s => Leaf(s, sources))];
+            var duplicates = sources.GroupBy(s => s.DisplayName, Names).Where(g => g.Skip(1).Any()).Select(g => g.Key).ToHashSet(Names);
+            return [.. sources.Select(s => Leaf(s, duplicates.Contains(s.DisplayName)))];
         }
 
         var nodes = new List<SourceNode>();
@@ -228,10 +231,9 @@ public sealed class SourceSelectionViewModel : ObservableObject
         return nodes;
     }
 
-    private SourceNode Leaf(SourceSummary source, IReadOnlyList<SourceSummary> siblings)
+    private SourceNode Leaf(SourceSummary source, bool isDuplicate)
     {
-        var isDuplicate = siblings.Count(s => Names.Equals(s.DisplayName, source.DisplayName)) > 1;
-        var name = isDuplicate ? $"{source.DisplayName} ({_sources.IndexOf(source) + 1})" : source.DisplayName;
+        var name = isDuplicate ? $"{source.DisplayName} ({_byId[source.SourceId].Number})" : source.DisplayName;
         _infos[source.SourceId] = new(source, name);
         return new(SourceLevel.File, name, [], [source.SourceId], Toggle);
     }
@@ -298,9 +300,8 @@ public sealed class SourceSelectionViewModel : ObservableObject
 
         if (node.Level >= SourceLevel.Host && node.IsChecked == true)
         {
-            var info = _sources.First(s => s.SourceId == node.Ids[0]).Attribution;
             var names = path.Append(node.Name);
-            if (!_hostsInSeveralEnvironments.Contains(info.Host ?? ""))
+            if (!_hostsInSeveralEnvironments.Contains(_byId[node.Ids[0]].Attribution.Host ?? ""))
             {
                 names = names.Skip(1);
             }
