@@ -45,6 +45,16 @@ public partial class MainWindowTests
         AssertInside(ui, ui.Find<Button>("PreviousButton"));
         ui.Capture($"002d-03-page-3-{width}x{height}");
         Assert.Empty(samples.DetailQueries);
+
+        // 用滑鼠往回翻，同樣從第一列開始。
+        await ui.Click(ui.Find<Button>("PreviousButton"));
+        await Loaded(ui);
+        list.ScrollIntoView(list.Items[150]);
+        await TestWindow.Idle();
+        Assert.True(FindScroll(list)!.VerticalOffset > 0);
+        await ui.Click(ui.Find<Button>("PreviousButton"));
+        await Loaded(ui);
+        Assert.Equal(("1–200 / 401 筆", 0d), (ui.Find<TextBlock>("RangeText").Text, FindScroll(list)!.VerticalOffset));
     });
 
     [Theory]

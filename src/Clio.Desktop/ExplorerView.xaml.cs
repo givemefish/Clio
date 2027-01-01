@@ -142,8 +142,9 @@ public partial class ExplorerView : UserControl
         }
         else if (e.PropertyName is nameof(ExplorerViewModel.Requests) or nameof(ExplorerViewModel.Issues))
         {
-            // 虛擬化清單換成新的一頁時會沿用舊的捲動位置。
-            FindScroll(e.PropertyName == nameof(ExplorerViewModel.Issues) ? IssueList : RequestList)?.ScrollToTop();
+            // 等清單取得新的資料列，在畫面更新前捲動。
+            var list = e.PropertyName == nameof(ExplorerViewModel.Issues) ? IssueList : RequestList;
+            Dispatcher.BeginInvoke(DispatcherPriority.DataBind, () => ShowTop(list));
         }
     }
 
@@ -277,6 +278,18 @@ public partial class ExplorerView : UserControl
         if (list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem) is ListViewItem row)
         {
             row.Focus();
+        }
+    }
+
+    /// <summary>
+    /// 曾捲動的清單換成新的一頁後，若焦點在翻頁按鈕，WPF 會停在新頁的末端。先完成配置，再回到第一列。
+    /// </summary>
+    private static void ShowTop(ListView list)
+    {
+        if (FindScroll(list) is { } scroll)
+        {
+            list.UpdateLayout();
+            scroll.ScrollToTop();
         }
     }
 

@@ -21,5 +21,22 @@ jobs:
         continue-on-error: true
       - run: |
           Copy-Item docs/reviews/002a-pr-4-probe.cs.txt tests/Clio.Desktop.Tests/Probe.cs
-          dotnet build tests/Clio.Desktop.Tests -c Release
-      - run: dotnet test tests/Clio.Desktop.Tests -c Release --no-build --filter "FullyQualifiedName~Diag"
+          dotnet build Clio.slnx -c Release
+      - run: |
+          $failed = $false
+          foreach ($p in 'Presentation', 'Desktop') {
+            dotnet test "tests/Clio.$p.Tests" -c Release --no-build
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
+        env:
+          CLIO_SCREENSHOTS: ${{ runner.temp }}\shots
+      - if: always()
+        run: |
+          New-Item -ItemType Directory -Force docs/deliveries/002d | Out-Null
+          Get-ChildItem "$env:RUNNER_TEMP\shots\002d-*.png" | ForEach-Object { Copy-Item $_ ("docs/deliveries/002d/" + $_.Name.Substring(5)) }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/deliveries/002d
+          git commit -m "temp: 002D screenshots"
+          git push
