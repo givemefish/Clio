@@ -28,4 +28,7 @@
     <SolidColorBrush x:Key="ErrorFill" Color="#FFE5E9" />
     <SolidColorBrush x:Key="NeutralText" Color="#455872" />
     <SolidColorBrush x:Key="NeutralFill" Color="#EAF0F6" />
+    <SolidColorBrush x:Key="ChartMark" Color="#1654C9" />
+    <SolidColorBrush x:Key="ChartReference" Color="#C3CFDE" />
+    <SolidColorBrush x:Key="ChartSelection" Color="#E6F0FF" />
 </ResourceDictionary>

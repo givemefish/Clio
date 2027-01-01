@@ -30,7 +30,7 @@ public partial class App : System.Windows.Application
         _store = new DuckDbSessionStore(Path.Combine(data, "Sessions"));
         new MainWindow(new ShellViewModel(
             new FileSourcePicker(), new SourcePreparer(rules), new ImportService(_store, rules), _store,
-            sessions: _store, rules: rules)).Show();
+            sessions: _store, rules: rules, analysis: _store)).Show();
     }
 
     protected override void OnExit(ExitEventArgs e)

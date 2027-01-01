@@ -29,4 +29,8 @@
     <SolidColorBrush x:Key="ErrorFill" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
     <SolidColorBrush x:Key="NeutralText" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="NeutralFill" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+    <!-- 框選以外框標示，底色維持視窗色，圖形才看得清楚。 -->
+    <SolidColorBrush x:Key="ChartMark" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="ChartReference" Color="{DynamicResource {x:Static SystemColors.GrayTextColorKey}}" />
+    <SolidColorBrush x:Key="ChartSelection" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
 </ResourceDictionary>

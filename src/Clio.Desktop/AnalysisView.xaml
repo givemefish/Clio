@@ -1,0 +1,266 @@
+<UserControl x:Class="Clio.Desktop.AnalysisView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:Clio.Desktop"
+             AutomationProperties.Name="趨勢與統計">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible" />
+        <Style x:Key="ErrorNote" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource ErrorText}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="AutomationProperties.LiveSetting" Value="Assertive" />
+            <Style.Triggers>
+                <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- 沒有文字時不佔空間 -->
+        <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Style.Triggers>
+                <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="Tag" TargetType="Button" BasedOn="{StaticResource SmallButton}">
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="MaxWidth" Value="420" />
+            <Setter Property="Background" Value="{DynamicResource Selection}" />
+            <Setter Property="Foreground" Value="{DynamicResource SelectionText}" />
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
+                  ButtonBase.Click="OnButtonClick">
+        <StackPanel Margin="14,10,14,14">
+            <!-- URL 與狀態 -->
+            <WrapPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,4,14,4">
+                    <TextBlock Text="URL" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
+                    <TextBox x:Name="UriBox" Style="{StaticResource NameBox}" Tag="不限" Width="250" Margin="0" KeyDown="OnConditionKeyDown"
+                             Text="{Binding UriText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="URL 條件"
+                             ToolTip="完整路徑，區分大小寫，不含 ? 之後的查詢字串。空白代表不限。" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,4,14,4">
+                    <TextBlock Text="狀態" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
+                    <ComboBox x:Name="StatusBox" ItemsSource="{Binding StatusOptions}" SelectedIndex="{Binding StatusIndex}" MinWidth="118" FontSize="13"
+                              AutomationProperties.Name="狀態條件" />
+                    <TextBox x:Name="StatusCodeBox" Style="{StaticResource NameBox}" Tag="例如 503" Width="90" Margin="8,0,0,0" MaxLength="3" KeyDown="OnConditionKeyDown"
+                             Text="{Binding StatusCodeText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="狀態碼"
+                             AutomationProperties.HelpText="{Binding StatusError}" Visibility="{Binding IsStatusCode, Converter={StaticResource Visible}}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,4">
+                    <Button x:Name="ApplyButton" Content="套用" Style="{StaticResource PrimaryButton}" Padding="14,6" FontSize="13" Margin="0,0,8,0" Command="{Binding ApplyCommand}" />
+                    <Button x:Name="ClearConditionsButton" Content="清除分析條件" Style="{StaticResource SmallButton}" Command="{Binding ClearConditionsCommand}" />
+                </StackPanel>
+            </WrapPanel>
+            <TextBlock x:Name="StatusErrorText" Text="{Binding StatusError, TargetNullValue=''}" Style="{StaticResource ErrorNote}" />
+            <TextBlock x:Name="PendingText" Text="條件已修改，尚未套用。" Style="{StaticResource MutedText}" HorizontalAlignment="Left" Margin="0,2"
+                       Visibility="{Binding HasPendingConditions, Converter={StaticResource Visible}}" />
+
+            <!-- 已套用的條件 -->
+            <WrapPanel>
+                <Button x:Name="UriTagButton" Style="{StaticResource Tag}" Margin="0,4,8,4" Command="{Binding RemoveUriCommand}" ToolTip="{Binding UriTag}"
+                        AutomationProperties.Name="{Binding UriTag, StringFormat=移除 {0}}" Visibility="{Binding HasUri, Converter={StaticResource Visible}}">
+                    <DockPanel>
+                        <Path DockPanel.Dock="Right" Style="{StaticResource Icon}" Data="{StaticResource CloseIcon}" Width="9" Height="9" Margin="7,0,0,0" />
+                        <TextBlock Text="{Binding UriTag}" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                </Button>
+                <Button x:Name="StatusTagButton" Style="{StaticResource Tag}" Margin="0,4,8,4" Command="{Binding RemoveStatusCommand}"
+                        AutomationProperties.Name="{Binding StatusTag, StringFormat=移除 {0}}" Visibility="{Binding HasStatus, Converter={StaticResource Visible}}">
+                    <DockPanel>
+                        <Path DockPanel.Dock="Right" Style="{StaticResource Icon}" Data="{StaticResource CloseIcon}" Width="9" Height="9" Margin="7,0,0,0" />
+                        <TextBlock Text="{Binding StatusTag}" />
+                    </DockPanel>
+                </Button>
+            </WrapPanel>
+
+            <!-- 時段 -->
+            <WrapPanel Margin="0,4,0,0">
+                <TextBlock Text="時段" Style="{StaticResource MutedText}" Margin="0,4,8,4" />
+                <TextBlock x:Name="PeriodText" Text="{Binding PeriodText}" FontFamily="{StaticResource MonoFont}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"
+                           VerticalAlignment="Center" Margin="0,4,14,4" />
+                <Button x:Name="EditPeriodButton" Content="編輯時段" Style="{StaticResource SmallButton}" Command="{Binding EditPeriodCommand}" />
+                <Button x:Name="ClearPeriodButton" Content="清除時段" Style="{StaticResource SmallButton}" Command="{Binding ClearPeriodCommand}" />
+            </WrapPanel>
+            <TextBlock x:Name="PeriodNote" Text="{Binding PeriodNote}" Style="{StaticResource Note}" />
+            <Border x:Name="PeriodEditor" Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="6"
+                    Padding="12,8" Margin="0,8,0,0" KeyDown="OnEditorKeyDown" Visibility="{Binding IsEditingPeriod, Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,14,6">
+                            <TextBlock Text="起點（UTC，包含）" Style="{StaticResource MutedText}" Margin="0,0,0,4" />
+                            <TextBox x:Name="StartBox" Style="{StaticResource NameBox}" Tag="2026-08-01 10:01:00" Width="236" Margin="0" FontFamily="{StaticResource MonoFont}"
+                                     Text="{Binding StartText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="時段起點（UTC，包含）"
+                                     AutomationProperties.HelpText="{Binding StartError}" />
+                            <TextBlock x:Name="StartErrorText" Text="{Binding StartError, TargetNullValue=''}" Style="{StaticResource ErrorNote}" MaxWidth="236" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,6">
+                            <TextBlock Text="終點（UTC，不包含）" Style="{StaticResource MutedText}" Margin="0,0,0,4" />
+                            <TextBox x:Name="EndBox" Style="{StaticResource NameBox}" Tag="2026-08-01 10:02:00" Width="236" Margin="0" FontFamily="{StaticResource MonoFont}"
+                                     Text="{Binding EndText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="時段終點（UTC，不包含）"
+                                     AutomationProperties.HelpText="{Binding EndError}" />
+                            <TextBlock x:Name="EndErrorText" Text="{Binding EndError, TargetNullValue=''}" Style="{StaticResource ErrorNote}" MaxWidth="236" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Top" Margin="0,22,0,6">
+                            <Button x:Name="ApplyPeriodButton" Content="套用時段" Style="{StaticResource PrimaryButton}" Padding="14,6" FontSize="13" Margin="0,0,8,0" Command="{Binding ApplyPeriodCommand}" />
+                            <Button x:Name="CancelPeriodButton" Content="取消" Style="{StaticResource SmallButton}" Command="{Binding CancelEditPeriodCommand}" />
+                        </StackPanel>
+                    </WrapPanel>
+                    <TextBlock Text="小數最多七位。" Style="{StaticResource MutedText}" HorizontalAlignment="Left" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock x:Name="EmptySelectionText" Text="尚未選取來源，請勾選檔案或清除篩選。" Style="{StaticResource MutedText}" TextWrapping="Wrap" HorizontalAlignment="Center" Margin="0,48"
+                       Visibility="{Binding IsSelectionEmpty, Converter={StaticResource Visible}}" />
+
+            <StackPanel Visibility="{Binding HasSelection, Converter={StaticResource Visible}}">
+                <WrapPanel Margin="0,10,0,0">
+                    <Button x:Name="CancelQueryButton" Content="取消查詢" Style="{StaticResource SmallButton}" Command="{Binding CancelQueryCommand}"
+                            Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" />
+                    <Button x:Name="RetryQueryButton" Content="重試" Style="{StaticResource SmallButton}" Command="{Binding RetryCommand}"
+                            Visibility="{Binding CanRetry, Converter={StaticResource Visible}}" />
+                </WrapPanel>
+
+                <!-- 摘要 -->
+                <Grid MinHeight="92">
+                    <TextBlock x:Name="SummaryMessage" Text="{Binding Summary.Message}" Style="{StaticResource Note}" AutomationProperties.LiveSetting="Polite" />
+                    <ItemsControl x:Name="SummaryList" ItemsSource="{Binding SummaryItems}" Focusable="False" AutomationProperties.Name="摘要">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <!-- UserControl 讓輔助技術讀得到整格。 -->
+                                <UserControl AutomationProperties.Name="{Binding AccessibleName}">
+                                <Border Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="6"
+                                        Padding="12,8" Margin="0,4,8,4" MinWidth="142">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Label}" Style="{StaticResource MutedText}" />
+                                        <TextBlock Text="{Binding Value}" FontSize="19" FontWeight="SemiBold" Margin="0,2" />
+                                        <WrapPanel>
+                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource MutedText}" FontSize="12" Margin="0,0,8,0" />
+                                            <Button Content="{Binding CommandText}" Command="{Binding Command}" Padding="7,1" FontSize="12"
+                                                    Visibility="{Binding HasCommand, Converter={StaticResource Visible}}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                                </UserControl>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+                <TextBlock x:Name="SummaryNote" Text="{Binding SummaryNote}" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" Margin="0,2" />
+                <TextBlock Text="5xx 比例不套用狀態條件。" Style="{StaticResource Note}" Margin="0,2" />
+
+                <!-- 趨勢圖 -->
+                <WrapPanel Margin="0,12,0,0">
+                    <ComboBox x:Name="MetricBox" ItemsSource="{Binding MetricOptions}" SelectedIndex="{Binding MetricIndex}" MinWidth="128" FontSize="13" Margin="0,0,14,4"
+                              AutomationProperties.Name="圖表指標" />
+                    <TextBlock x:Name="TrendText" Text="{Binding TrendText}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,14,4" />
+                    <ToggleButton x:Name="TableButton" Content="桶資料表" IsChecked="{Binding IsTableOpen}" Margin="0,0,0,4" Visibility="{Binding HasChart, Converter={StaticResource Visible}}">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton">
+                                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Text}" />
+                                <Setter Property="FontSize" Value="13" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border x:Name="Frame" CornerRadius="5" Padding="10,5" Background="{DynamicResource Surface}"
+                                                    BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Hover}" />
+                                                </Trigger>
+                                                <Trigger Property="IsChecked" Value="True">
+                                                    <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Selection}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource SelectionText}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ToggleButton.Style>
+                    </ToggleButton>
+                </WrapPanel>
+                <Grid MinHeight="60">
+                    <StackPanel>
+                        <TextBlock x:Name="TrendMessage" Text="{Binding Trend.Message}" Style="{StaticResource Note}" Margin="0,8" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock x:Name="TrendNote" Text="{Binding TrendNote}" Style="{StaticResource Note}" Foreground="{DynamicResource Text}" Margin="0,8" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding HasChart, Converter={StaticResource Visible}}">
+                        <views:TrendChart x:Name="Chart" Height="220" Margin="0,4,0,0" Mark="{DynamicResource ChartMark}" Reference="{DynamicResource ChartReference}"
+                                          Selection="{DynamicResource ChartSelection}" Outline="{DynamicResource Accent}" Grid="{DynamicResource Border}"
+                                          Label="{DynamicResource Muted}" Surface="{DynamicResource Surface}" FocusVisualStyle="{StaticResource FocusRing}"
+                                          AutomationProperties.Name="趨勢圖" AutomationProperties.HelpText="左右鍵移動，Shift 延伸，Enter 套用，Esc 取消。相同資料在桶資料表。" />
+                        <TextBlock x:Name="ReadoutText" Text="{Binding Readout}" FontSize="13" TextWrapping="Wrap" MinHeight="36" Margin="0,6,0,0" />
+                        <TextBlock x:Name="MetricNote" Text="{Binding MetricNote}" Style="{StaticResource Note}" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- 桶資料表：與圖相同的資料，不需滑鼠也不依賴顏色。 -->
+                <StackPanel Margin="0,10,0,0">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding HasChart}" Value="True" />
+                                        <Condition Binding="{Binding IsTableOpen}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <WrapPanel Margin="0,0,0,6">
+                        <Button x:Name="ApplyBucketsButton" Content="套用選取的桶" Style="{StaticResource SmallButton}" Command="{Binding ApplySelectionCommand}" />
+                        <TextBlock Text="方向鍵移動，Shift 延伸，Enter 套用。括號內為分子 / 分母或樣本數。" Style="{StaticResource Note}" />
+                    </WrapPanel>
+                    <Border BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="4">
+                        <ListView x:Name="BucketTable" ItemsSource="{Binding Rows}" SelectionMode="Extended" MaxHeight="260" AutomationProperties.Name="桶資料表"
+                                  SelectionChanged="OnBucketsSelected" PreviewKeyDown="OnTableKeyDown">
+                            <ListView.View>
+                                <GridView AllowsColumnReorder="False">
+                                    <GridViewColumn Header="時段" Width="300">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource MonoCell}" Text="{Binding Time}" ToolTip="{Binding Time}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="背景" Width="76" HeaderContainerStyle="{StaticResource RightHeader}">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Background}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="符合" Width="76" HeaderContainerStyle="{StaticResource RightHeader}">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Requests}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="5xx 比例" Width="140" HeaderContainerStyle="{StaticResource RightHeader}">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding ErrorRate}" ToolTip="{Binding ErrorRate}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="P95 耗時" Width="130" HeaderContainerStyle="{StaticResource RightHeader}">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Latency}" ToolTip="{Binding Latency}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="送出" Width="140" HeaderContainerStyle="{StaticResource RightHeader}">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Sent}" ToolTip="{Binding Sent}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="收到" Width="140" HeaderContainerStyle="{StaticResource RightHeader}">
+                                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Received}" ToolTip="{Binding Received}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

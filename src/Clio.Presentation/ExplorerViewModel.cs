@@ -6,9 +6,10 @@ public enum ExplorerTab
 {
     Requests,
     Issues,
+    Analysis,
 }
 
-/// <summary>一個工作階段的來源選擇、雙頁籤、分頁與明細。只保存目前一頁。</summary>
+/// <summary>一個工作階段的來源選擇、頁籤、分頁與明細。只保存目前一頁。</summary>
 public sealed class ExplorerViewModel : ObservableObject
 {
     public const int PageSize = 200;
@@ -30,13 +31,15 @@ public sealed class ExplorerViewModel : ObservableObject
     private RowViewModel? _selectedRow;
     private DetailViewModel? _detail;
 
-    internal ExplorerViewModel(ILogQueryService queries, SessionSummary session, TimeZoneSelection timeZone)
+    internal ExplorerViewModel(
+        ILogQueryService queries, SessionSummary session, TimeZoneSelection timeZone, IAnalysisQueryService? analysis = null)
     {
         _queries = queries;
         _session = session;
         TimeZone = timeZone;
         TimeZone.Changed += ShowTimes;
         Selection = new(session.Sources);
+        Analysis = analysis is null ? null : new(analysis, session.Id, Selection, timeZone);
         _tab = RequestCount == 0 && IssueCount > 0 ? ExplorerTab.Issues : ExplorerTab.Requests;
 
         PreviousPageCommand = new(() => GoToPage(_pageNumber - 1), () => _pageNumber > 1);
@@ -49,6 +52,7 @@ public sealed class ExplorerViewModel : ObservableObject
         Selection.Changed += () =>
         {
             Raise(nameof(RequestCount), nameof(IssueCount));
+            Analysis?.OnSourcesChanged();
             GoToPage(1);
         };
 
@@ -62,6 +66,19 @@ public sealed class ExplorerViewModel : ObservableObject
     public SourceSelectionViewModel Selection { get; }
 
     public TimeZoneSelection TimeZone { get; }
+
+    /// <summary>趨勢與統計。沒有提供統計查詢時為 <see langword="null"/>，不顯示該頁籤。</summary>
+    public AnalysisViewModel? Analysis { get; }
+
+    public bool HasAnalysis => Analysis is not null;
+
+    public bool IsAnalysisTab => _tab == ExplorerTab.Analysis;
+
+    /// <summary>目前是請求或解析問題清單。</summary>
+    public bool IsListTab => !IsAnalysisTab;
+
+    /// <summary>分析條件尚未與清單連動，明示清單的範圍。</summary>
+    public string ListScopeText => HasAnalysis ? "只依來源，不套用分析條件" : "";
 
     public string ImportedText => $"已匯入 {_session.Sources.Count} 個檔案";
 
@@ -120,8 +137,16 @@ public sealed class ExplorerViewModel : ObservableObject
         {
             if (Set(ref _tab, value))
             {
-                Raise(nameof(TabIndex), nameof(SortText));
+                Raise(nameof(TabIndex), nameof(SortText), nameof(IsAnalysisTab), nameof(IsListTab));
                 GoToPage(1);
+                if (IsAnalysisTab)
+                {
+                    Analysis?.Activate();
+                }
+                else
+                {
+                    Analysis?.Leave();
+                }
             }
         }
     }
@@ -150,7 +175,7 @@ public sealed class ExplorerViewModel : ObservableObject
 
     public bool LoadFailed { get => _loadFailed; private set => Set(ref _loadFailed, value); }
 
-    public bool IsPageEmpty => !_isLoading && !_loadFailed && Total == 0;
+    public bool IsPageEmpty => IsListTab && !_isLoading && !_loadFailed && Total == 0;
 
     public string EmptyText => Selection.Scope.IsNone
         ? "尚未選取來源，請勾選檔案或清除篩選。"
@@ -217,7 +242,12 @@ public sealed class ExplorerViewModel : ObservableObject
 
     public RelayCommand ToggleSourcePanelCommand { get; }
 
-    private long Total => _tab == ExplorerTab.Requests ? RequestCount : IssueCount;
+    private long Total => _tab switch
+    {
+        ExplorerTab.Requests => RequestCount,
+        ExplorerTab.Issues => IssueCount,
+        _ => 0,
+    };
 
     private long PageCount => (Total + PageSize - 1) / PageSize;
 
@@ -225,6 +255,7 @@ public sealed class ExplorerViewModel : ObservableObject
     internal void Deactivate()
     {
         TimeZone.Changed -= ShowTimes;
+        Analysis?.Close();
         CloseDetail();
         Restart(ref _pageCancellation);
     }
@@ -260,9 +291,9 @@ public sealed class ExplorerViewModel : ObservableObject
         Requests = [];
         Issues = [];
         LoadFailed = false;
-        IsLoading = !Selection.Scope.IsNone;
+        IsLoading = IsListTab && !Selection.Scope.IsNone;
         RaisePageState();
-        if (Selection.Scope.IsNone)
+        if (!IsLoading)
         {
             return;
         }

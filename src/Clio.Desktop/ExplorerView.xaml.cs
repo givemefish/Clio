@@ -264,6 +264,12 @@ public partial class ExplorerView : UserControl
 
     private void FocusList()
     {
+        if (_model is { IsAnalysisTab: true })
+        {
+            AnalysisPage.FocusContent();
+            return;
+        }
+
         var list = ActiveList;
         if (list.SelectedItem is null)
         {

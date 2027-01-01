@@ -1,5 +1,6 @@
 using Clio.Application;
 using Clio.Application.Tests;
+using Clio.Presentation;
 
 namespace Clio.Import.Tests;
 
@@ -182,4 +183,73 @@ public sealed class AnalysisTests : ImportFixture
         Assert.Equal(1, (await Store.GetIssuesAsync(new(session.Id, SourceScope.All, 1, 200), default)).TotalCount);
         Assert.Equal(0, (await Store.GetIssuesAsync(new(session.Id, SourceScope.Of([SampleT.B]), 1, 200), default)).TotalCount);
     }
+
+    /// <summary>003C C1、C2：同一份資料經由分析頁的狀態操作，畫面文字與對帳表一致。</summary>
+    [Fact]
+    public Task C1_C2_analysis_page_matches_the_reconciliation_table() => UiThread.Run(async () =>
+    {
+        var picker = new FakePicker { Next = SampleT.Write(Logs) };
+        var shell = new ShellViewModel(picker, Preparer(), Importer(), Store, TimeZoneInfo.Utc, Hooked, Rules, Store);
+        shell.OpenFilesCommand.Execute();
+        await UiThread.Until(() => shell.Phase == ShellPhase.Prepared);
+        foreach (var (row, file) in shell.Preparation!.Rows.Zip(SampleT.Files))
+        {
+            (row.Environment, row.Host, row.Site) = (file.Attribution.Environment!, file.Attribution.Host!, file.Attribution.Site!);
+        }
+
+        shell.StartImportCommand.Execute();
+        await UiThread.Until(() => shell.Phase == ShellPhase.Results);
+        var explorer = shell.Explorer!;
+        explorer.Tab = ExplorerTab.Analysis;
+        var analysis = explorer.Analysis!;
+        async Task<string> Summary()
+        {
+            await UiThread.Until(() => analysis is { IsLoading: false, Summary.IsReady: true, Trend.IsReady: true });
+            return string.Join("｜", analysis.SummaryItems.Select(i => $"{i.Value}；{i.Detail}"));
+        }
+
+        Assert.Equal("8；基準 8 筆｜42.86%；3 / 7 筆有狀態｜1；筆，不列入比例｜900 ms；6 筆樣本｜1,900 B；7 筆樣本｜190 B；7 筆樣本", await Summary());
+        Assert.Equal("每桶 1 分鐘　背景 8 筆，缺時 1 筆未入圖", analysis.TrendText);
+        Assert.Equal(["1", "4", "1", "1"], analysis.Rows.Select(r => r.Requests));
+        Assert.Equal(["0.00%（0 / 1）", "66.67%（2 / 3）", "0.00%（0 / 1）", "0.00%（0 / 1）"], analysis.Rows.Select(r => r.ErrorRate));
+        Assert.Equal(["0 ms（1）", "900 ms（3）", "200 ms（1）", "—（0）"], analysis.Rows.Select(r => r.Latency));
+        Assert.Equal(["100 B（1）", "700 B（3）", "500 B（1）", "0 B（1）"], analysis.Rows.Select(r => r.Sent));
+        Assert.Equal(["10 B（1）", "70 B（4）", "50 B（1）", "—（0）"], analysis.Rows.Select(r => r.Received));
+
+        const string second = "4；基準 4 筆｜66.67%；2 / 3 筆有狀態｜1；筆，不列入比例｜900 ms；3 筆樣本｜700 B；3 筆樣本｜70 B；4 筆樣本";
+        analysis.MoveTo(1, extend: false);
+        analysis.CommitSelection();
+        Assert.Equal(second, await Summary());
+        explorer.TimeZone.SelectedIndex = 0;
+        Assert.Equal(second, await Summary());
+
+        analysis.OnlyServerErrorsCommand.Execute();
+        Assert.Equal("2；基準 4 筆｜66.67%；2 / 3 筆有狀態｜1；筆，不列入比例｜900 ms；2 筆樣本｜600 B；2 筆樣本｜60 B；2 筆樣本", await Summary());
+        Assert.Equal(["0", "2", "0", "0"], analysis.Rows.Select(r => r.Requests));
+        Assert.Equal(["1", "4", "1", "1"], analysis.Rows.Select(r => r.Background));
+        Assert.Equal("66.67%（2 / 3）", analysis.Rows[1].ErrorRate);
+
+        // 區間只含 A4 的一個 tick。
+        analysis.RemoveStatusCommand.Execute();
+        await Summary();
+        analysis.EditPeriodCommand.Execute();
+        analysis.StartText = "2026-08-01 10:01:59.9999999";
+        analysis.ApplyPeriodCommand.Execute();
+        Assert.Equal("1；基準 1 筆｜0.00%；0 / 1 筆有狀態｜0；筆，不列入比例｜100 ms；1 筆樣本｜—；0 筆樣本｜0 B；1 筆樣本", await Summary());
+
+        // 只剩全缺時的 C。
+        explorer.Selection.Root.Children.Single(n => n.Name == "正式").ToggleCommand.Execute();
+        Assert.StartsWith("0；基準 0 筆", await Summary());
+        Assert.True(analysis.HasNoTimes);
+        analysis.ClearPeriodCommand.Execute();
+        Assert.Equal("1；基準 1 筆｜100.00%；1 / 1 筆有狀態｜0；筆，不列入比例｜800 ms；1 筆樣本｜600 B；1 筆樣本｜60 B；1 筆樣本", await Summary());
+
+        explorer.Selection.ClearFilterCommand.Execute();
+        analysis.UriText = "/cart";
+        analysis.ApplyCommand.Execute();
+        Assert.StartsWith("2；基準 2 筆｜0.00%；0 / 2", await Summary());
+        analysis.UriText = "/Cart";
+        analysis.ApplyCommand.Execute();
+        Assert.StartsWith("0；基準 0 筆｜—；0 / 0", await Summary());
+    });
 }

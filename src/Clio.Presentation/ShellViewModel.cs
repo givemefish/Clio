@@ -59,6 +59,7 @@ public sealed class ShellViewModel : ObservableObject
     private readonly TimeZoneSelection _timeZone;
     private readonly ISessionStore? _sessions;
     private readonly ISourceRuleStore? _rules;
+    private readonly IAnalysisQueryService? _analysis;
 
     private bool _isSelecting;
     private CancellationTokenSource? _prepareCancellation;
@@ -83,12 +84,14 @@ public sealed class ShellViewModel : ObservableObject
     /// <param name="zone">顯示時區，預設為本機時區。</param>
     /// <param name="sessions">釋放被取代的工作階段。結果不需要釋放時可省略。</param>
     /// <param name="rules">移除已儲存的規則。沒有規則功能時可省略。</param>
+    /// <param name="analysis">統計已發布的結果。省略時不顯示趨勢與統計。</param>
     public ShellViewModel(
         ISourcePicker picker, ISourcePreparer preparer, IImportService importer, ILogQueryService queries, TimeZoneInfo? zone = null,
-        ISessionStore? sessions = null, ISourceRuleStore? rules = null)
+        ISessionStore? sessions = null, ISourceRuleStore? rules = null, IAnalysisQueryService? analysis = null)
     {
         _sessions = sessions;
         _rules = rules;
+        _analysis = analysis;
         _picker = picker;
         _preparer = preparer;
         _importer = importer;
@@ -294,7 +297,7 @@ public sealed class ShellViewModel : ObservableObject
         {
             case ImportOutcome.Completed completed:
                 _explorer?.Deactivate();
-                Explorer = new(_queries, completed.Session, _timeZone);
+                Explorer = new(_queries, completed.Session, _timeZone, _analysis);
                 replaced = _session;
                 _session = completed.Session.Id;
                 Notice = Describe(request, completed);
