@@ -32,6 +32,9 @@ public sealed class SourceScope : IEquatable<SourceScope>
         return distinct.Length == 0 ? None : new(distinct);
     }
 
+    /// <summary>只保留目前範圍內的指定來源，例如套用一個分組。結果不會大於目前範圍。</summary>
+    public SourceScope Narrow(IEnumerable<int> ids) => Of(ids.Where(Contains));
+
     public bool Contains(int sourceId) => _ids is null || Array.BinarySearch(_ids, sourceId) >= 0;
 
     public bool Equals(SourceScope? other) =>

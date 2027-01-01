@@ -91,9 +91,9 @@ public sealed class PreparedSourceViewModel : ObservableObject
     internal bool IsEdited => _environment is not null || _host is not null || _site is not null;
 
     internal SourceAttribution Attribution => new(
-        SourceSelectionViewModel.Clean(Environment),
-        SourceSelectionViewModel.Clean(Host),
-        SourceSelectionViewModel.Clean(Site),
+        SourceNames.Clean(Environment),
+        SourceNames.Clean(Host),
+        SourceNames.Clean(Site),
         _host is null ? _source.Attribution.Evidence : HostEvidence.Manual,
         HasConflict,
         HasSiteConflict,
@@ -101,7 +101,7 @@ public sealed class PreparedSourceViewModel : ObservableObject
 
     /// <summary>未手動指定時的站台。主機修改後可能改為符合或不再符合已儲存的規則。</summary>
     private (string? Site, bool IsFromRule) Estimated => _source.SiteCandidates is { } candidates
-        ? candidates.Resolve(SourceSelectionViewModel.Clean(Host), _host is not null, _hasConflict)
+        ? candidates.Resolve(SourceNames.Clean(Host), _host is not null, _hasConflict)
         : (_source.Attribution.Site, _source.Attribution.IsSiteFromRule);
 
     internal LogSource Confirmed => _source with { Attribution = Attribution, IsSiteManual = _site is not null };
