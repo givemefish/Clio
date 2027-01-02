@@ -36,7 +36,11 @@ Start-Sleep 2
 $root = [Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
 function Find($id) { $root.FindFirst('Descendants', [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $id)) }
 function Invoke($id) { (Find $id).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 2 }
-function Box($name) { $root.FindFirst('Descendants', [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $name)) }
+function Box($name) {
+  $type = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::CheckBox)
+  $named = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $name)
+  $root.FindFirst('Descendants', [Windows.Automation.AndCondition]::new($type, $named))
+}
 Keys '^o'; Start-Sleep 2
 Keys "$logs\A.log"; Keys '{ENTER}'; Start-Sleep 2
 Keys '{ENTER}'; Start-Sleep 3

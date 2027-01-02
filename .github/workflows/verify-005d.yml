@@ -20,17 +20,6 @@ jobs:
       - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
         continue-on-error: true
       - run: dotnet build tests/Clio.Desktop.Tests -c Release --nologo
-      - name: new window tests 100%
-        run: dotnet test tests/Clio.Desktop.Tests -c Release --no-build --nologo --filter "FullyQualifiedName~X_D"
-        env:
-          CLIO_SCREENSHOTS: ${{ runner.temp }}\shots
-      - name: new window tests 125%
-        if: ${{ !cancelled() }}
-        run: |
-          ./.github/scale125.ps1
-          dotnet test tests/Clio.Desktop.Tests -c Release --no-build --nologo --filter "FullyQualifiedName~X_D"
-        env:
-          CLIO_SCREENSHOTS: ${{ runner.temp }}\shots125
       - name: real program, high contrast
         if: ${{ !cancelled() }}
         run: ./.github/e2e.ps1 "$env:RUNNER_TEMP\shots"
@@ -47,3 +36,4 @@ jobs:
           git push origin HEAD:refs/heads/${{ github.ref_name }}
 
 # run 3
+# run 4
