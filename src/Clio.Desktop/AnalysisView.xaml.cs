@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Clio.Presentation;
 
@@ -21,6 +22,8 @@ public partial class AnalysisView : UserControl
     public AnalysisView()
     {
         InitializeComponent();
+        var columns = ((GridView)GroupList.View).Columns;
+        columns.Move(columns.IndexOf(GroupNameColumn), 0);
         DataContextChanged += (_, e) =>
         {
             if (e.OldValue is AnalysisViewModel old)
@@ -118,7 +121,7 @@ public partial class AnalysisView : UserControl
             GroupArea.MinHeight = e.NewSize.Height + GroupFrame.Margin.Top;
         }
 
-        // GridView 沒有比例寬度，由名稱欄吸收剩餘空間。其餘欄位較窄，水平捲動時仍看得到名稱。
+        // GridView 沒有比例寬度，由名稱欄吸收剩餘空間。名稱欄在水平捲動時固定不動。
         var others = ((GridView)GroupList.View).Columns.Where(c => c != GroupNameColumn).Sum(c => c.Width);
         GroupNameColumn.Width = Math.Max(MinimumGroupNameWidth, e.NewSize.Width - others - SystemParameters.VerticalScrollBarWidth - 12);
     }
@@ -137,6 +140,25 @@ public partial class AnalysisView : UserControl
         if (e.OriginalSource is ListViewItem row && GroupList.SelectedItem is null)
         {
             row.IsSelected = true;
+        }
+    }
+
+    /// <summary>窄視窗以左右鍵水平捲動。</summary>
+    private void OnGroupKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Left or Key.Right && e.OriginalSource is ListViewItem row)
+        {
+            DependencyObject parent = row;
+            while (parent is not (null or ScrollViewer))
+            {
+                parent = VisualTreeHelper.GetParent(parent);
+            }
+
+            if (parent is ScrollViewer scroll)
+            {
+                scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset + (e.Key == Key.Right ? 32 : -32));
+                e.Handled = true;
+            }
         }
     }
 

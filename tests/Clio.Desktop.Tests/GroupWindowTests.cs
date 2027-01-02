@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Clio.Application.Tests;
 using Clio.Presentation;
 
@@ -66,11 +67,12 @@ public sealed partial class RealImportTests
         Assert.Equal("Group:正式 / WEB02", TestWindow.Focused);
         Assert.True(ui.Shell.Explorer!.Selection.Scope.IsAll);
         await Capture(ui, "GroupList", $"003d-04-hosts-{size}");
+        await AssertNameStays(ui, "正式 / WEB02", mustScroll: width == 560, $"003d-09-scrolled-right-{size}");
 
         ui.Find<Button>("ApplyGroupButton").Focus();
         await ui.Press(Key.Enter);
         await Grouped(analysis);
-        Assert.Equal(("正式 / WEB02 2 100.00% 1", "正式 / WEB02", 3L), (Ranking(analysis), ui.Shell.Explorer.Selection.Chips.Single().Name, ui.Shell.Explorer.RequestCount));
+        Assert.Equal(("正式 / WEB02 2 100.00% 1", "WEB02", 3L), (Ranking(analysis), ui.Shell.Explorer.Selection.Chips.Single().Name, ui.Shell.Explorer.RequestCount));
         Assert.Equal("BackButton", TestWindow.Focused);
         await Capture(ui, "GroupList", $"003d-05-narrowed-{size}");
 
@@ -87,6 +89,60 @@ public sealed partial class RealImportTests
         await Capture(ui, "GroupList", $"003d-06-back-{size}");
         await Close(ui);
     });
+
+    /// <summary>以右鍵捲到最右，「符合」欄完整可見，名稱仍在最左且畫在數字上方。</summary>
+    private static async Task AssertNameStays(TestWindow ui, string name, bool mustScroll, string capture)
+    {
+        for (var i = 0; i < 6; i++)
+        {
+            await ui.Press(Key.Right);
+        }
+
+        var row = Assert.IsType<ListViewItem>(Keyboard.FocusedElement);
+        var scroll = Ancestors(row).OfType<ScrollViewer>().First();
+        Assert.Equal((mustScroll, scroll.ScrollableWidth), (scroll.HorizontalOffset > 0, scroll.HorizontalOffset));
+        foreach (var text in Descendants(row).OfType<TextBlock>().Where(t => t.Text == name))
+        {
+            var left = text.TranslatePoint(default, scroll).X;
+            Assert.InRange(left, 0, 20);
+            Assert.Same(text, Ancestors((DependencyObject)scroll.InputHitTest(text.TranslatePoint(new(text.ActualWidth / 2, text.ActualHeight / 2), scroll))).FirstOrDefault(a => a == text));
+            // 欄名與名稱對齊。
+            var header = Descendants(scroll).OfType<GridViewColumnHeader>().Single(h => h.Content is "環境 / 主機");
+            Assert.InRange(header.TranslatePoint(default, scroll).X, -0.5, 0.5);
+        }
+
+        Assert.Single(Descendants(row).OfType<TextBlock>(), t => t.Text == name);
+        var last = Descendants(scroll).OfType<GridViewColumnHeader>().Single(h => h.Content is "符合");
+        Assert.True(last.TranslatePoint(new(last.ActualWidth, 0), scroll).X <= scroll.ViewportWidth + 0.5);
+        ui.Capture(capture);
+        for (var i = 0; i < 6; i++)
+        {
+            await ui.Press(Key.Left);
+        }
+
+        Assert.Equal((0, "Group:" + name), (scroll.HorizontalOffset, TestWindow.Focused));
+    }
+
+    private static IEnumerable<DependencyObject> Ancestors(DependencyObject? from)
+    {
+        for (; from is not null; from = VisualTreeHelper.GetParent(from))
+        {
+            yield return from;
+        }
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject from)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(from); i++)
+        {
+            var child = VisualTreeHelper.GetChild(from, i);
+            yield return child;
+            foreach (var next in Descendants(child))
+            {
+                yield return next;
+            }
+        }
+    }
 
     [Theory]
     [InlineData(1360, 820)]

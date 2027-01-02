@@ -311,13 +311,10 @@
                                 </Style>
                             </Border.Style>
                             <ListView x:Name="GroupList" ItemsSource="{Binding Groups.Rows}" SelectedItem="{Binding Groups.Selected}" MaxHeight="300"
-                                      GotKeyboardFocus="OnGroupFocused"
+                                      GotKeyboardFocus="OnGroupFocused" PreviewKeyDown="OnGroupKeyDown"
                                       AutomationProperties.Name="分組排名">
                                 <ListView.View>
                                     <GridView AllowsColumnReorder="False">
-                                        <GridViewColumn x:Name="GroupNameColumn" Header="{Binding DataContext.Groups.NameHeader, ElementName=Scroll}" Width="240">
-                                            <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource Cell}" Text="{Binding Name}" ToolTip="{Binding Name}" /></DataTemplate></GridViewColumn.CellTemplate>
-                                        </GridViewColumn>
                                         <GridViewColumn Header="基準" Width="74" HeaderContainerStyle="{StaticResource RightHeader}">
                                             <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Baseline}" ToolTip="{Binding Baseline}" /></DataTemplate></GridViewColumn.CellTemplate>
                                         </GridViewColumn>
@@ -332,6 +329,25 @@
                                         </GridViewColumn>
                                         <GridViewColumn Header="符合" Width="74" HeaderContainerStyle="{StaticResource RightHeader}">
                                             <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Matches}" ToolTip="{Binding Matches}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                        <!-- 寫在最後才會畫在數字欄上方，顯示時移到第一欄（見程式碼）。水平捲動時固定在左側。 -->
+                                        <GridViewColumn x:Name="GroupNameColumn" Header="{Binding DataContext.Groups.NameHeader, ElementName=Scroll}" Width="240">
+                                            <GridViewColumn.HeaderContainerStyle>
+                                                <Style TargetType="GridViewColumnHeader" BasedOn="{StaticResource {x:Type GridViewColumnHeader}}">
+                                                    <Setter Property="RenderTransform" Value="{Binding HorizontalOffset, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={x:Static views:OffsetConverter.Instance}}" />
+                                                </Style>
+                                            </GridViewColumn.HeaderContainerStyle>
+                                            <GridViewColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{DynamicResource Surface}" Margin="-3,0,-6,0"
+                                                            RenderTransform="{Binding HorizontalOffset, RelativeSource={RelativeSource AncestorType=ScrollViewer}, Converter={x:Static views:OffsetConverter.Instance}}">
+                                                        <!-- 與整列的底色一致 -->
+                                                        <Border Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Border, AncestorLevel=2}}" Padding="3,0,6,0">
+                                                            <TextBlock Style="{StaticResource Cell}" Text="{Binding Name}" ToolTip="{Binding Name}" />
+                                                        </Border>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </GridViewColumn.CellTemplate>
                                         </GridViewColumn>
                                     </GridView>
                                 </ListView.View>
