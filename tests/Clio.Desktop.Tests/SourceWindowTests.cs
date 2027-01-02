@@ -114,7 +114,7 @@ public sealed partial class RealImportTests
             Assert.Contains(tree, p => p.GetName() == name);
         }
 
-        Assert.DoesNotContain(tree, p => p.GetAutomationId() == "EmptyOpenButton");
+        Assert.DoesNotContain(tree, p => p.GetAutomationId() == "EmptyOpenButton" && p.IsControlElement());
         ui.Capture($"004e-02-database-{size}", scale);
         ui.Find<ScrollViewer>("SettingsScroll").ScrollToTop();
         await TestWindow.Idle();

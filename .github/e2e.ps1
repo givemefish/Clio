@@ -51,7 +51,7 @@ Keys '^o'; Start-Sleep 2
 Keys "$logs\A.log"; Keys '{ENTER}'; Start-Sleep 2
 Keys '{ENTER}'; Start-Sleep 3
 Keys '{DOWN}'; Keys '{HOME}'; Keys '{ENTER}'; Start-Sleep 1
-(Find 'DetailScroll').SetFocus(); Keys '{PGDN}'
+(Find 'DetailScroll').SetFocus(); Keys '{DOWN 20}'
 Shot 'hc-3-detail'
 $text = $root.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | % { $_.Current.Name } | ? { $_ }
 "names: " + ($text -join ' | ')
