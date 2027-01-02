@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="MaxMind.Db" Version="[5.3.0]" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Clio.Application/Clio.Application.csproj" />
+    <InternalsVisibleTo Include="Clio.GeoIp.Tests" />
+  </ItemGroup>
+
+</Project>
