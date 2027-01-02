@@ -85,22 +85,27 @@ internal sealed class AnalysisReader(StorageSession session)
         AnalysisCriteria criteria, T empty, Func<DuckDBConnection, AnalysisSql, CancellationToken, T> query, CancellationToken cancellationToken) =>
         session.RunAsync((connection, token) =>
         {
-            var (background, period) = criteria.Baseline;
-            var sources = session.Summary!.Sources;
-            var ids = new List<int>();
-            foreach (var source in sources)
-            {
-                token.ThrowIfCancellationRequested();
-                if (background.Sources.Contains(source.SourceId))
-                {
-                    ids.Add(source.SourceId);
-                }
-            }
-
-            return ids.Count == 0
-                ? empty
-                : query(connection, new(background, period, criteria.Status, ids.Count == sources.Count ? null : ids), token);
+            var sql = CreateSql(session, criteria, token);
+            return sql is null ? empty : query(connection, sql, token);
         }, cancellationToken);
+
+    /// <summary>未知的來源 ID 在此排除，沒有任何來源時傳回 <see langword="null"/>。</summary>
+    internal static AnalysisSql? CreateSql(StorageSession session, AnalysisCriteria criteria, CancellationToken cancellationToken)
+    {
+        var (background, period) = criteria.Baseline;
+        var sources = session.Summary!.Sources;
+        var ids = new List<int>();
+        foreach (var source in sources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (background.Sources.Contains(source.SourceId))
+            {
+                ids.Add(source.SourceId);
+            }
+        }
+
+        return ids.Count == 0 ? null : new(background, period, criteria.Status, ids.Count == sources.Count ? null : ids);
+    }
 
     private static BaselineCounts ReadBaseline(DuckDBDataReader reader, int start) =>
         new(reader.GetInt64(start), new(reader.GetInt64(start + 2), reader.GetInt64(start + 1)));

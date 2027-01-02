@@ -159,4 +159,15 @@ public interface IExportQueryService
     /// <exception cref="OperationCanceledException">呼叫端取消，或讀取期間工作階段開始釋放。</exception>
     /// <exception cref="StorageException">暫存無法讀取。</exception>
     Task<ExportPreview> GetPreviewAsync(ExportRequest request, int maxRows, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 依固定排序分批讀取全部符合列，每列恰好一次。列數與 <see cref="ExportPreview.MatchCount"/> 相同，
+    /// 投影與預覽相同。呼叫端取得下一批後才繼續讀取，因此不累積結果。
+    /// </summary>
+    /// <param name="request">匯出要求。</param>
+    /// <param name="cancellationToken">取消讀取。</param>
+    /// <exception cref="InvalidOperationException">呼叫時工作階段不存在、尚未完成或已釋放。</exception>
+    /// <exception cref="OperationCanceledException">呼叫端取消，或讀取開始後工作階段釋放，包含兩批之間。</exception>
+    /// <exception cref="StorageException">暫存無法讀取。</exception>
+    IAsyncEnumerable<IReadOnlyList<ExportRow>> ReadAsync(ExportRequest request, CancellationToken cancellationToken);
 }
