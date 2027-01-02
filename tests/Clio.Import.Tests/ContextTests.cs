@@ -27,6 +27,9 @@ public sealed class ContextTests : ImportFixture
 
     private static (string?, string?, OriginEvidence, OriginUnknownReason?) Direct(string peer) => (peer, peer, OriginEvidence.DirectPeer, null);
 
+    private static (string?, string?, OriginEvidence, OriginUnknownReason?) Forwarded(string source, string peer = "10.0.0.2") =>
+        (peer, source, OriginEvidence.ForwardedChain, null);
+
     [Fact]
     public async Task A1_without_settings_every_valid_peer_is_the_source()
     {
@@ -67,7 +70,7 @@ public sealed class ContextTests : ImportFixture
             "#Fields: X-Forwarded-For sc-status", "198.51.100.9 200", // 12
             "#Fields: c-ip X-Forwarded-For X-Forwarded-For", "10.0.0.2 198.51.100.9 198.51.100.9")); // 14，同名欄位無法對應
         var session = await ImportAsync(Proxy, path);
-        Assert.Equal(Unknown(OriginUnknownReason.ChainNotEvaluated), Parts(await OriginAsync(session, 2)));
+        Assert.Equal(Forwarded("198.51.100.9"), Parts(await OriginAsync(session, 2)));
         Assert.Equal(Unknown(OriginUnknownReason.ForwardedValueMissing), Parts(await OriginAsync(session, 4)));
         Assert.Equal(Unknown(OriginUnknownReason.InvalidHop), Parts(await OriginAsync(session, 5)));
         Assert.Equal(Unknown(OriginUnknownReason.ForwardedFieldMissing), Parts(await OriginAsync(session, 7)));
@@ -176,14 +179,14 @@ public sealed class ContextTests : ImportFixture
         Assert.Equal(settings, first.ProxySettings);
         for (var line = 2; line <= 7; line++)
         {
-            Assert.Equal(Unknown(OriginUnknownReason.ChainNotEvaluated), Parts(await OriginAsync(first, line)));
+            Assert.Equal(Forwarded("198.51.100.9"), Parts(await OriginAsync(first, line)));
         }
 
         // 新設定只影響重新匯入的結果，舊工作階段保留原判讀。
         var second = await ImportAsync(ProxySettings.Empty, path);
         Assert.NotEqual(first.ProxySettings, second.ProxySettings);
         Assert.Equal(Direct("10.0.0.2"), Parts(await OriginAsync(second, 2)));
-        Assert.Equal(Unknown(OriginUnknownReason.ChainNotEvaluated), Parts(await OriginAsync(first, 2)));
+        Assert.Equal(Forwarded("198.51.100.9"), Parts(await OriginAsync(first, 2)));
     }
 
     [Theory]
@@ -209,7 +212,7 @@ public sealed class ContextTests : ImportFixture
         Assert.IsType(cancel ? typeof(ImportOutcome.Canceled) : typeof(ImportOutcome.Failed), outcome);
         await AssertOnlyAsync(old, 2, 0);
         Assert.Equal(Proxy, old.ProxySettings);
-        Assert.Equal(Unknown(OriginUnknownReason.ChainNotEvaluated), Parts(await OriginAsync(old, 2)));
+        Assert.Equal(Forwarded("198.51.100.9"), Parts(await OriginAsync(old, 2)));
         AssertReleased(path);
 
         await Store.ReleaseAsync(old.Id);

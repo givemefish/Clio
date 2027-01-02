@@ -185,3 +185,13 @@ public sealed class ProxySettings : IEquatable<ProxySettings>
         return hash.ToHashCode();
     }
 }
+
+/// <summary>保存使用者明確儲存的可信代理設定，只含網段與欄位映射。</summary>
+public interface IProxySettingsStore
+{
+    /// <summary>沒有儲存過時傳回 <see cref="ProxySettings.Empty"/>。無法讀取或內容無效時擲出例外，不採用部分內容。</summary>
+    Task<ProxySettings> LoadAsync(CancellationToken cancellationToken);
+
+    /// <summary>取代全部設定。全部成功或維持原狀。</summary>
+    Task SaveAsync(ProxySettings settings, CancellationToken cancellationToken);
+}

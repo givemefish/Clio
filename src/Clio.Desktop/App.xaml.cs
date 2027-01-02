@@ -30,7 +30,8 @@ public partial class App : System.Windows.Application
         _store = new DuckDbSessionStore(Path.Combine(data, "Sessions"));
         new MainWindow(new ShellViewModel(
             new FileSourcePicker(), new SourcePreparer(rules), new ImportService(_store, rules), _store,
-            sessions: _store, rules: rules, analysis: _store)).Show();
+            sessions: _store, rules: rules, analysis: _store,
+            proxies: new JsonProxySettingsStore(Path.Combine(data, "proxy.json")))).Show();
     }
 
     protected override void OnExit(ExitEventArgs e)

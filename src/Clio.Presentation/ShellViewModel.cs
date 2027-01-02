@@ -60,6 +60,7 @@ public sealed class ShellViewModel : ObservableObject
     private readonly ISessionStore? _sessions;
     private readonly ISourceRuleStore? _rules;
     private readonly IAnalysisQueryService? _analysis;
+    private readonly IProxySettingsStore? _proxies;
 
     private bool _isSelecting;
     private CancellationTokenSource? _prepareCancellation;
@@ -85,10 +86,13 @@ public sealed class ShellViewModel : ObservableObject
     /// <param name="sessions">釋放被取代的工作階段。結果不需要釋放時可省略。</param>
     /// <param name="rules">移除已儲存的規則。沒有規則功能時可省略。</param>
     /// <param name="analysis">統計已發布的結果。省略時不顯示趨勢與統計。</param>
+    /// <param name="proxies">每次匯入開始時讀取的可信代理設定。省略時不信任任何代理。</param>
     public ShellViewModel(
         ISourcePicker picker, ISourcePreparer preparer, IImportService importer, ILogQueryService queries, TimeZoneInfo? zone = null,
-        ISessionStore? sessions = null, ISourceRuleStore? rules = null, IAnalysisQueryService? analysis = null)
+        ISessionStore? sessions = null, ISourceRuleStore? rules = null, IAnalysisQueryService? analysis = null,
+        IProxySettingsStore? proxies = null)
     {
+        _proxies = proxies;
         _sessions = sessions;
         _rules = rules;
         _analysis = analysis;
@@ -270,8 +274,22 @@ public sealed class ShellViewModel : ObservableObject
         Phase = ShellPhase.Importing;
 
         ImportOutcome outcome;
+        var proxiesUnavailable = false;
         try
         {
+            if (_proxies is not null)
+            {
+                // 讀取後即固定，匯入途中的變更只影響下一次匯入。重試時重新讀取。
+                try
+                {
+                    request = request with { ProxySettings = await _proxies.LoadAsync(cancellation.Token) };
+                }
+                catch (Exception) when (!cancellation.IsCancellationRequested)
+                {
+                    proxiesUnavailable = true;
+                }
+            }
+
             var progress = new ContextProgress(value =>
             {
                 // 結束後才送達的進度不屬於目前的工作。
@@ -300,7 +318,7 @@ public sealed class ShellViewModel : ObservableObject
                 Explorer = new(_queries, completed.Session, _timeZone, _analysis);
                 replaced = _session;
                 _session = completed.Session.Id;
-                Notice = Describe(request, completed);
+                Notice = Describe(request, completed, proxiesUnavailable);
                 break;
             case ImportOutcome.Canceled:
                 Notice = new(NoticeKind.Information, "匯入已取消", "本次資料已捨棄。" + KeptText);
@@ -340,10 +358,10 @@ public sealed class ShellViewModel : ObservableObject
     }
 
     /// <summary>發布摘要中需要使用者留意的部分，沒有時為 <see langword="null"/>。</summary>
-    private static Notice? Describe(ImportRequest request, ImportOutcome.Completed completed)
+    private static Notice? Describe(ImportRequest request, ImportOutcome.Completed completed, bool proxiesUnavailable)
     {
         var changed = completed.ChangedSources;
-        if (changed.Count == 0 && !completed.RulesNotSaved)
+        if (changed.Count == 0 && !completed.RulesNotSaved && !proxiesUnavailable)
         {
             return null;
         }
@@ -354,7 +372,8 @@ public sealed class ShellViewModel : ObservableObject
             NoticeKind.Warning,
             "匯入完成，有項目需要確認",
             (changed.Count > 0 ? $"讀完整個檔案後，{changed.Count} 個來源的歸屬與確認時不同。" : "")
-                + (completed.RulesNotSaved ? "對應規則未能儲存，匯入結果不受影響。" : ""),
+                + (completed.RulesNotSaved ? "對應規則未能儲存，匯入結果不受影響。" : "")
+                + (proxiesUnavailable ? "無法讀取可信代理設定，這次未套用，來源 IP 一律以直接連線判讀。" : ""),
             Details: [.. changed.Select(id => $"{before[id].PreviewPath}：{DisplayText.Change(before[id].Attribution, after[id])}")]);
     }
 

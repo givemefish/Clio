@@ -50,9 +50,6 @@ public enum OriginUnknownReason
 
     /// <summary>轉送鏈的位址全部可信，找不到外部來源。</summary>
     AllHopsTrusted,
-
-    /// <summary>轉送鏈有效，但尚未逐跳判讀。004B 完成後不再產生。</summary>
-    ChainNotEvaluated,
 }
 
 /// <summary>
