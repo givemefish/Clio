@@ -139,19 +139,23 @@ public sealed class ContextTests : ImportFixture
             Assert.Equal((DerivedState.NotDerived, DerivedState.NotDerived), (detail.Context.Device.State, detail.Context.Referer.State));
         }
 
-        // 關閉前直接搜尋暫存檔，包含尚未併入主檔的 WAL。欄名可證明搜尋的是實際內容。
-        var content = new StringBuilder();
-        foreach (var file in Directory.GetFiles(Sessions, "*", SearchOption.AllDirectories))
+        // 交給儲存層的全部內容。
+        var written = string.Join('\n', Hooked.Rows.Select(r => $"{r} {string.Join('|', r.Fields)}").Concat(Hooked.Issues.Select(i => $"{i}")));
+        Assert.Contains("cs-uri-query", written);
+        Assert.DoesNotContain(Secret, written);
+        Assert.DoesNotContain("198.51.100.77", written);
+
+        // 暫存檔本身，包含尚未併入主檔的 WAL。DuckDB 在 Windows 會獨占鎖定檔案，只能在其他系統讀取。
+        if (OperatingSystem.IsWindows())
         {
-            using var reader = new StreamReader(
-                new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), Encoding.Latin1);
-            content.Append(await reader.ReadToEndAsync());
+            return;
         }
 
-        var text = content.ToString();
-        Assert.Contains("cs-uri-query", text);
-        Assert.DoesNotContain(Secret, text);
-        Assert.DoesNotContain("198.51.100.77", text);
+        var files = string.Concat(Directory.GetFiles(Sessions, "*", SearchOption.AllDirectories)
+            .Select(f => Encoding.Latin1.GetString(File.ReadAllBytes(f))));
+        Assert.Contains("cs-uri-query", files);
+        Assert.DoesNotContain(Secret, files);
+        Assert.DoesNotContain("198.51.100.77", files);
     }
 
     [Fact]
