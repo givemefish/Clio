@@ -30,6 +30,8 @@
   <!-- 002E：與匯入測試共用的合成 Log 文字與延後查詢 -->
   <ItemGroup>
     <Compile Include="../Clio.Import.Tests/SampleLogs.cs" Link="SampleLogs.cs" />
+    <Compile Include="../Clio.Import.Tests/SourceSamples.cs" Link="SourceSamples.cs" />
+    <Compile Include="../Clio.GeoIp.Tests/MmdbWriter.cs" Link="MmdbWriter.cs" />
     <Compile Include="../Clio.Import.Tests/GatedQueries.cs" Link="GatedQueries.cs" />
     <Compile Include="../Clio.Application.Tests/SampleT.cs" Link="SampleT.cs" />
   </ItemGroup>

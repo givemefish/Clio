@@ -115,7 +115,7 @@ internal sealed class TestWindow : IDisposable
     }
 
     public T Find<T>(string name) where T : FrameworkElement =>
-        (T)(Window.FindName(name) ?? Explorer.FindName(name) ?? ((AnalysisView)Explorer.FindName("AnalysisPage")).FindName(name)
+        (T)(Window.FindName(name) ?? Explorer.FindName(name) ?? ((SettingsView)Window.FindName("SettingsPage")).FindName(name) ?? ((AnalysisView)Explorer.FindName("AnalysisPage")).FindName(name)
             ?? throw new InvalidOperationException(name));
 
     private ExplorerView Explorer => (ExplorerView)Window.FindName("ExplorerView");

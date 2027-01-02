@@ -41,6 +41,18 @@ public sealed class DetailViewModel : ObservableObject
         Content = content;
     }
 
+    internal ClientOrigin? Origin => (_content as RequestDetailContent)?.Origin;
+
+    /// <param name="location">查詢中時為 <see langword="null"/>。</param>
+    /// <param name="database">查詢所用的資料庫。</param>
+    internal void ShowLocation(GeoLocation? location, GeoDatabaseInfo? database)
+    {
+        if (_content is RequestDetailContent content)
+        {
+            Content = content.At(location, database);
+        }
+    }
+
     internal void ShowTime(TimeZoneInfo zone)
     {
         if (_content is RequestDetailContent content)
@@ -63,8 +75,16 @@ public sealed record FieldLine(string Name, string Value)
 }
 
 /// <summary>請求明細的顯示文字。</summary>
-public sealed class RequestDetailContent(RequestDetail detail, RequestRowViewModel row, TimeZoneInfo zone)
+/// <param name="detail">查詢結果。</param>
+/// <param name="row">清單中的同一列。</param>
+/// <param name="zone">顯示時區。</param>
+/// <param name="location">來源的位置，查詢中時為 <see langword="null"/>。</param>
+/// <param name="database">查詢位置所用的資料庫，停用時為 <see langword="null"/>。</param>
+public sealed class RequestDetailContent(
+    RequestDetail detail, RequestRowViewModel row, TimeZoneInfo zone, GeoLocation? location, GeoDatabaseInfo? database)
 {
+    internal ClientOrigin Origin => detail.Context.Origin;
+
     public RequestRowViewModel Row { get; } = row;
 
     public IReadOnlyList<FieldLine> Facts { get; } =
@@ -80,8 +100,27 @@ public sealed class RequestDetailContent(RequestDetail detail, RequestRowViewMod
         new("接收", DisplayText.Grouped(detail.BytesReceived, " 位元組")),
     ];
 
+    /// <summary>由原始欄位推估的來源、裝置與位置。</summary>
+    public IReadOnlyList<FieldLine> Source { get; } =
+    [
+        new("對端 IP", SourceText.Peer(detail.Context.Origin)),
+        new("推估來源", detail.Context.Origin.Source ?? SourceText.UnknownSource),
+        new("判讀依據", SourceText.Evidence(detail.Context.Origin)),
+        new("瀏覽器", SourceText.Derived(detail.Context.Device.State, detail.Context.Device.Browser)),
+        new("作業系統", SourceText.Derived(detail.Context.Device.State, detail.Context.Device.OperatingSystem)),
+        new("裝置", SourceText.Derived(detail.Context.Device.State, SourceText.Device(detail.Context.Device.Kind))),
+        new("來源站點", SourceText.Derived(detail.Context.Referer.State, detail.Context.Referer.Site)),
+        new("位置", location is null ? "正在查詢…" : SourceText.Location(location)),
+        .. database is null ? Array.Empty<FieldLine>() : [new("地理資料庫", SourceText.Database(database))],
+    ];
+
+    /// <summary>顯示位置時須一併標示的資料來源，沒有時為 <see langword="null"/>。</summary>
+    public string? Attribution { get; } = location is { State: GeoState.Found } ? database?.License?.Attribution : null;
+
     public IReadOnlyList<FieldLine> Fields { get; } =
         [.. detail.Fields.Select(f => new FieldLine(f.Name, f.Value ?? DisplayText.Masked))];
 
-    internal RequestDetailContent In(TimeZoneInfo zone) => new(detail, Row, zone);
+    internal RequestDetailContent In(TimeZoneInfo zone) => new(detail, Row, zone, location, database);
+
+    internal RequestDetailContent At(GeoLocation? place, GeoDatabaseInfo? source) => new(detail, Row, zone, place, source);
 }

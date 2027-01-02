@@ -62,12 +62,20 @@
                             <TextBlock Text="開啟資料夾" />
                         </StackPanel>
                     </Button>
+                    <Button x:Name="SettingsButton" Command="{Binding Settings.OpenCommand}" Style="{StaticResource ToolbarButton}" Margin="6,4"
+                            AutomationProperties.Name="來源設定" ToolTip="可信代理與地理資料庫"
+                            Visibility="{Binding Settings.IsAvailable, Converter={StaticResource Visible}}">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource Icon}" Data="{StaticResource SettingsIcon}" Margin="0,0,7,0" />
+                            <TextBlock Text="來源設定" />
+                        </StackPanel>
+                    </Button>
                 </WrapPanel>
                 <WrapPanel VerticalAlignment="Center">
                     <Path Style="{StaticResource Icon}" Data="{StaticResource LogoIcon}" Stroke="{DynamicResource ToolbarText}"
                           Width="24" Height="24" StrokeThickness="2.4" Margin="0,0,10,0" />
                     <TextBlock Text="Clio" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource ToolbarText}" VerticalAlignment="Center" />
-                    <TextBlock Text="IIS 記錄分析" FontSize="13" Foreground="{DynamicResource ToolbarMuted}" VerticalAlignment="Center" Margin="16,0" />
+                    <TextBlock x:Name="Subtitle" Text="IIS 記錄分析" FontSize="13" Foreground="{DynamicResource ToolbarMuted}" VerticalAlignment="Center" Margin="16,0" />
                 </WrapPanel>
             </DockPanel>
         </Border>
@@ -134,6 +142,18 @@
         </Border>
 
         <Grid>
+            <views:SettingsView x:Name="SettingsPage" DataContext="{Binding Settings}" Visibility="{Binding IsOpen, Converter={StaticResource Visible}}" />
+            <!-- 開啟設定時只隱藏，保留選取與捲動位置。 -->
+            <Grid x:Name="PhaseArea">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Settings.IsOpen}" Value="True">
+                            <Setter Property="Visibility" Value="Hidden" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
             <!-- 初次開啟 -->
             <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False" Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
                 <Grid MaxWidth="620" Margin="24" VerticalAlignment="Center">
@@ -331,6 +351,7 @@
                                 Visibility="{Binding DataContext.IsResults, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}"
                                 OpenFilesCommand="{Binding DataContext.OpenFilesCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                 OpenFolderCommand="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+            </Grid>
         </Grid>
     </DockPanel>
 </Window>

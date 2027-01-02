@@ -61,6 +61,7 @@ public sealed class ShellViewModel : ObservableObject
     private readonly ISourceRuleStore? _rules;
     private readonly IAnalysisQueryService? _analysis;
     private readonly IProxySettingsStore? _proxies;
+    private readonly GeoDatabaseViewModel? _geo;
 
     private bool _isSelecting;
     private CancellationTokenSource? _prepareCancellation;
@@ -68,6 +69,8 @@ public sealed class ShellViewModel : ObservableObject
     private Task _import = Task.CompletedTask;
     private bool _isShuttingDown;
     private SessionId? _session;
+    private ProxySettings? _sessionProxies;
+    private bool _wasOutdated;
     private ImportRequest? _lastRequest;
     private ShellPhase _phase;
     private Notice? _notice;
@@ -87,12 +90,14 @@ public sealed class ShellViewModel : ObservableObject
     /// <param name="rules">移除已儲存的規則。沒有規則功能時可省略。</param>
     /// <param name="analysis">統計已發布的結果。省略時不顯示趨勢與統計。</param>
     /// <param name="proxies">每次匯入開始時讀取的可信代理設定。省略時不信任任何代理。</param>
+    /// <param name="geo">地理資料庫。省略時明細不查詢位置。</param>
     public ShellViewModel(
         ISourcePicker picker, ISourcePreparer preparer, IImportService importer, ILogQueryService queries, TimeZoneInfo? zone = null,
         ISessionStore? sessions = null, ISourceRuleStore? rules = null, IAnalysisQueryService? analysis = null,
-        IProxySettingsStore? proxies = null)
+        IProxySettingsStore? proxies = null, GeoDatabaseViewModel? geo = null)
     {
         _proxies = proxies;
+        _geo = geo;
         _sessions = sessions;
         _rules = rules;
         _analysis = analysis;
@@ -110,6 +115,19 @@ public sealed class ShellViewModel : ObservableObject
         CancelImportCommand = new(Cancel, () => _phase is ShellPhase.Importing or ShellPhase.Preparing);
         RetryImportCommand = new(() => Import(_lastRequest!), () => CanOpen && _notice is { CanRetry: true });
         DismissNoticeCommand = new(() => Notice = null);
+
+        Settings = new(proxies is null ? null : new(proxies), geo, () => CanOpen);
+        Settings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.IsOpen))
+            {
+                OnSettingsToggled();
+            }
+        };
+        if (Settings.Proxy is { } proxy)
+        {
+            proxy.SavedChanged += CompareProxies;
+        }
     }
 
     public ShellPhase Phase
@@ -137,8 +155,11 @@ public sealed class ShellViewModel : ObservableObject
 
     public bool IsResults => _phase == ShellPhase.Results;
 
+    /// <summary>來源設定。沒有提供設定服務時不顯示。</summary>
+    public SettingsViewModel Settings { get; }
+
     /// <summary>可以開檔或接受拖放。</summary>
-    public bool CanOpen => !_isSelecting && !IsBusy && !_isShuttingDown;
+    public bool CanOpen => !_isSelecting && !IsBusy && !_isShuttingDown && !Settings.IsOpen;
 
     public Notice? Notice
     {
@@ -283,10 +304,12 @@ public sealed class ShellViewModel : ObservableObject
                 try
                 {
                     request = request with { ProxySettings = await _proxies.LoadAsync(cancellation.Token) };
+                    Settings.Proxy!.Accept(request.ProxySettings);
                 }
                 catch (Exception) when (!cancellation.IsCancellationRequested)
                 {
                     proxiesUnavailable = true;
+                    Settings.Proxy!.Accept(null);
                 }
             }
 
@@ -315,9 +338,11 @@ public sealed class ShellViewModel : ObservableObject
         {
             case ImportOutcome.Completed completed:
                 _explorer?.Deactivate();
-                Explorer = new(_queries, completed.Session, _timeZone, _analysis);
+                Explorer = new(_queries, completed.Session, _timeZone, _analysis, _geo);
                 replaced = _session;
                 _session = completed.Session.Id;
+                _sessionProxies = completed.Session.ProxySettings;
+                CompareProxies();
                 Notice = Describe(request, completed, proxiesUnavailable);
                 break;
             case ImportOutcome.Canceled:
@@ -394,6 +419,7 @@ public sealed class ShellViewModel : ObservableObject
 
         await _import;
         _explorer?.Deactivate();
+        _geo?.ShutDown();
         if (_sessions is null)
         {
             return [];
@@ -401,6 +427,45 @@ public sealed class ShellViewModel : ObservableObject
 
         await _sessions.DisposeAsync();
         return _sessions.UncleanedDirectories;
+    }
+
+    /// <summary>標示目前結果是否仍採用已儲存的代理設定。</summary>
+    private void CompareProxies()
+    {
+        var outdated = _explorer is not null && Settings.Proxy is { Saved: { } saved } && !saved.Equals(_sessionProxies);
+        Settings.IsOutdated = outdated;
+        if (_explorer is not null)
+        {
+            _explorer.IsProxyOutdated = outdated;
+        }
+    }
+
+    /// <summary>程式啟動後呼叫，在背景載入上次啟用的地理資料庫。失敗時提示一次，不影響匯入。</summary>
+    public async Task RestoreSettingsAsync()
+    {
+        if (_geo is null)
+        {
+            return;
+        }
+
+        await _geo.RestoreAsync();
+        if (_geo is { Database: null, Problem: { } problem } && !_isShuttingDown && !Settings.IsOpen && _notice is null)
+        {
+            Notice = new(NoticeKind.Warning, "地理資料庫未啟用", problem + "匯入與其他欄位不受影響，可到「來源設定」重新選擇。");
+        }
+    }
+
+    private void OnSettingsToggled()
+    {
+        RefreshCommands();
+        if (Settings.IsOpen)
+        {
+            _wasOutdated = Settings.IsOutdated;
+        }
+        else if (Settings.IsOutdated && !_wasOutdated)
+        {
+            Notice = new(NoticeKind.Information, "可信代理設定已變更", "目前的結果仍採用匯入時的設定，重新匯入後才會套用新設定。");
+        }
     }
 
     private string KeptText => _explorer is null ? "" : "目前顯示上次的結果。";
@@ -438,6 +503,7 @@ public sealed class ShellViewModel : ObservableObject
         BackCommand.Refresh();
         CancelImportCommand.Refresh();
         RetryImportCommand.Refresh();
+        Settings.Refresh();
     }
 
     /// <summary>有 UI 執行緒時轉回該執行緒，否則直接呼叫。</summary>

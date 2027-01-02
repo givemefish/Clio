@@ -1,0 +1,108 @@
+<UserControl x:Class="Clio.Desktop.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource Page}" KeyboardNavigation.TabNavigation="Cycle">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible" />
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Surface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="18,14" />
+            <Setter Property="Margin" Value="0,0,0,14" />
+        </Style>
+        <Style x:Key="Message" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,8,0,0" />
+            <Setter Property="AutomationProperties.LiveSetting" Value="Assertive" />
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ErrorMessage" TargetType="TextBlock" BasedOn="{StaticResource Message}">
+            <Setter Property="Foreground" Value="{DynamicResource ErrorText}" />
+        </Style>
+        <DataTemplate x:Key="SettingRow">
+            <DockPanel Margin="0,3">
+                <Button DockPanel.Dock="Right" Content="移除" Command="{Binding RemoveCommand}" Padding="9,3" Margin="10,0,4,0"
+                        AutomationProperties.Name="{Binding RemoveText}" />
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontFamily="{StaticResource MonoFont}" VerticalAlignment="Center" />
+            </DockPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+    <DockPanel MaxWidth="860" Margin="20,0,20,16">
+        <DockPanel DockPanel.Dock="Top" Margin="2,14">
+            <Button x:Name="CloseSettingsButton" DockPanel.Dock="Right" Content="返回" Command="{Binding CloseCommand}" MinWidth="76" ToolTip="Esc" />
+            <TextBlock Text="來源設定" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </DockPanel>
+        <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" IsTabStop="True" FocusVisualStyle="{StaticResource InnerFocusRing}"
+                      AutomationProperties.Name="設定內容" Padding="0,0,6,0">
+            <StackPanel>
+                <Border Style="{StaticResource Card}" Background="{DynamicResource WarningFill}" Visibility="{Binding IsOutdated, Converter={StaticResource Visible}}">
+                    <TextBlock x:Name="OutdatedText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                               Text="目前的結果仍採用匯入時的代理設定，重新匯入後才會套用新設定。" />
+                </Border>
+
+                <!-- 可信代理 -->
+                <Border Style="{StaticResource Card}" Visibility="{Binding HasProxy, Converter={StaticResource Visible}}">
+                    <StackPanel DataContext="{Binding Proxy}">
+                        <TextBlock Text="可信代理" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock Text="加入或移除後立即儲存在這台電腦，下次匯入時套用。" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        <TextBlock x:Name="ProxyProblem" Text="{Binding Problem, TargetNullValue=''}" Style="{StaticResource ErrorMessage}" />
+                        <Button x:Name="ResetProxyButton" Content="重新建立空白設定" Command="{Binding ResetCommand}" Click="OnResetProxy" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                Visibility="{Binding IsDamaged, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+
+                        <TextBlock Text="可信網段" Style="{StaticResource SectionTitle}" />
+                        <ItemsControl x:Name="NetworkItems" ItemsSource="{Binding Networks}" ItemTemplate="{StaticResource SettingRow}" Focusable="False"
+                                      ButtonBase.Click="OnRemoveNetwork" AutomationProperties.Name="可信網段" />
+                        <DockPanel Margin="0,4,0,0">
+                            <Button x:Name="AddNetworkButton" DockPanel.Dock="Right" Content="加入網段" Command="{Binding AddNetworkCommand}" Click="OnAddNetwork" Margin="0,0,4,0" Padding="12,5" />
+                            <TextBox x:Name="NetworkBox" Style="{StaticResource NameBox}" Tag="例如 10.0.0.0/8" IsEnabled="{Binding IsAvailable}"
+                                     Text="{Binding NetworkInput, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="新增可信網段"
+                                     AutomationProperties.HelpText="{Binding NetworkError}">
+                                <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding AddNetworkCommand}" /></TextBox.InputBindings>
+                            </TextBox>
+                        </DockPanel>
+                        <TextBlock x:Name="NetworkErrorText" Text="{Binding NetworkError, TargetNullValue=''}" Style="{StaticResource ErrorMessage}" />
+
+                        <TextBlock Text="轉送欄位" Style="{StaticResource SectionTitle}" />
+                        <TextBlock Text="IIS 記錄中存放 X-Forwarded-For 的欄名，須與 #Fields 一致，不分大小寫。" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
+                        <ItemsControl x:Name="FieldItems" ItemsSource="{Binding Fields}" ItemTemplate="{StaticResource SettingRow}" Focusable="False"
+                                      ButtonBase.Click="OnRemoveField" AutomationProperties.Name="轉送欄位" />
+                        <DockPanel Margin="0,4,0,0">
+                            <Button x:Name="AddFieldButton" DockPanel.Dock="Right" Content="加入欄位" Command="{Binding AddFieldCommand}" Click="OnAddField" Margin="0,0,4,0" Padding="12,5" />
+                            <TextBox x:Name="FieldBox" Style="{StaticResource NameBox}" Tag="例如 X-Forwarded-For" IsEnabled="{Binding IsAvailable}"
+                                     Text="{Binding FieldInput, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="新增轉送欄位"
+                                     AutomationProperties.HelpText="{Binding FieldError}">
+                                <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding AddFieldCommand}" /></TextBox.InputBindings>
+                            </TextBox>
+                        </DockPanel>
+                        <TextBlock x:Name="FieldErrorText" Text="{Binding FieldError, TargetNullValue=''}" Style="{StaticResource ErrorMessage}" />
+                        <TextBlock x:Name="ProxyHint" Text="{Binding Hint}" Style="{StaticResource Message}" AutomationProperties.LiveSetting="Polite" Margin="0,12,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 地理資料庫 -->
+                <Border Style="{StaticResource Card}" Visibility="{Binding HasGeo, Converter={StaticResource Visible}}">
+                    <StackPanel DataContext="{Binding Geo}">
+                        <TextBlock Text="地理資料庫" FontSize="16" FontWeight="SemiBold" />
+                        <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                   Text="選擇自行取得的 MaxMind DB 檔（.mmdb），在明細顯示來源 IP 的國家與地區。程式不會下載資料庫，也不會傳送 IP。" />
+                        <TextBlock x:Name="GeoState" Text="{Binding StateText}" Style="{StaticResource Message}" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock x:Name="GeoProblem" Text="{Binding Problem, TargetNullValue=''}" Style="{StaticResource ErrorMessage}" />
+                        <ItemsControl x:Name="GeoFacts" ItemsSource="{Binding Facts}" Focusable="False" Margin="0,6,0,0" AutomationProperties.Name="資料庫資訊" />
+                        <WrapPanel Margin="-4,8,0,0">
+                            <Button x:Name="ChooseGeoButton" Content="選擇資料庫檔" Command="{Binding ChooseCommand}" Click="OnGeoButton" Margin="4" />
+                            <Button x:Name="DisableGeoButton" Content="停用" Command="{Binding DisableCommand}" Click="OnGeoButton" Margin="4" />
+                            <Button x:Name="CancelGeoButton" Content="取消載入" Command="{Binding CancelCommand}" Click="OnGeoButton" Margin="4"
+                                    Visibility="{Binding IsOpening, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>

@@ -13,6 +13,7 @@ public partial class MainWindow : Window
 {
     /// <summary>表頭、水平捲軸與至少三列。</summary>
     private const double MinimumTableHeight = 204;
+    private const double MinimumSubtitleWidth = 720;
 
     private readonly ShellViewModel _shell;
     private bool _isClosing;
@@ -25,6 +26,15 @@ public partial class MainWindow : Window
         DataContext = shell;
         shell.PropertyChanged += OnShellChanged;
         Loaded += (_, _) => FocusCurrentPhase();
+        // 窄視窗優先保留工具列按鈕。
+        SizeChanged += (_, _) => Subtitle.Visibility = ActualWidth < MinimumSubtitleWidth ? Visibility.Collapsed : Visibility.Visible;
+        shell.Settings.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.IsOpen))
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, shell.Settings.IsOpen ? SettingsPage.FocusContent : () => SettingsButton.Focus());
+            }
+        };
         PreparationForm.LayoutUpdated += (_, _) => FitPreparation();
     }
 

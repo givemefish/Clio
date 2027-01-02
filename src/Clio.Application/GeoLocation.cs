@@ -102,6 +102,17 @@ public sealed record GeoOpenResult
     public static GeoOpenResult Failed(GeoOpenFailure failure) => new(null, failure);
 }
 
+/// <summary>記住使用者啟用的資料庫檔，只含本機路徑。</summary>
+public interface IGeoSettingsStore
+{
+    /// <summary>沒有啟用過或已停用時傳回 <see langword="null"/>。無法讀取時擲出例外。</summary>
+    Task<string?> LoadAsync(CancellationToken cancellationToken);
+
+    /// <param name="path"><see langword="null"/> 表示停用。</param>
+    /// <param name="cancellationToken">取消時原設定不變。</param>
+    Task SaveAsync(string? path, CancellationToken cancellationToken);
+}
+
 /// <summary>
 /// 離線查詢來源 IP 的粗略位置。預設停用，只使用使用者指定的本機檔案，不下載資料庫，也不傳送 IP。
 /// 可由多個執行緒同時使用，與匯入及工作階段無關。釋放後等同停用。

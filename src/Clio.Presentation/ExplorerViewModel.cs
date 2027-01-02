@@ -17,9 +17,12 @@ public sealed class ExplorerViewModel : ObservableObject
     private readonly ILogQueryService _queries;
     private readonly SessionSummary _session;
     private readonly IAnalysisQueryService? _matches;
+    private readonly GeoDatabaseViewModel? _geo;
 
     private CancellationTokenSource _pageCancellation = new();
     private CancellationTokenSource _detailCancellation = new();
+    private CancellationTokenSource _locationCancellation = new();
+    private bool _isProxyOutdated;
     private bool _isWide = true;
     private bool? _wideSourcePanel;
     private bool _narrowSourcePanel;
@@ -37,8 +40,15 @@ public sealed class ExplorerViewModel : ObservableObject
     private DetailViewModel? _detail;
 
     internal ExplorerViewModel(
-        ILogQueryService queries, SessionSummary session, TimeZoneSelection timeZone, IAnalysisQueryService? analysis = null)
+        ILogQueryService queries, SessionSummary session, TimeZoneSelection timeZone, IAnalysisQueryService? analysis = null,
+        GeoDatabaseViewModel? geo = null)
     {
+        _geo = geo;
+        if (geo is not null)
+        {
+            geo.Changed += OnDatabaseChanged;
+        }
+
         _queries = queries;
         _session = session;
         TimeZone = timeZone;
@@ -106,6 +116,9 @@ public sealed class ExplorerViewModel : ObservableObject
     public bool ShowsConditions => _tab == ExplorerTab.Requests && HasAnalysis && (IsFiltered || _isFromAnalysis);
 
     private bool IsFiltered => Analysis is { HasConditions: true };
+
+    /// <summary>匯入後代理設定已變更。明細的推估來源仍採用匯入時的設定。</summary>
+    public bool IsProxyOutdated { get => _isProxyOutdated; internal set => Set(ref _isProxyOutdated, value); }
 
     public string ImportedText => $"已匯入 {_session.Sources.Count} 個檔案";
 
@@ -309,6 +322,11 @@ public sealed class ExplorerViewModel : ObservableObject
     internal void Deactivate()
     {
         TimeZone.Changed -= ShowTimes;
+        if (_geo is not null)
+        {
+            _geo.Changed -= OnDatabaseChanged;
+        }
+
         Analysis?.Close();
         CloseDetail();
         Restart(ref _pageCancellation);
@@ -466,6 +484,7 @@ public sealed class ExplorerViewModel : ObservableObject
     private void CloseDetail()
     {
         Restart(ref _detailCancellation);
+        Restart(ref _locationCancellation);
         Detail = null;
     }
 
@@ -477,6 +496,7 @@ public sealed class ExplorerViewModel : ObservableObject
         }
 
         var current = Restart(ref _detailCancellation);
+        Restart(ref _locationCancellation);
         _narrowSourcePanel = false;
         Raise(nameof(IsSourcePanelOpen));
         var detail = new DetailViewModel(_selectedRow);
@@ -503,7 +523,10 @@ public sealed class ExplorerViewModel : ObservableObject
             }
             else
             {
-                detail.Show(new(result, row, TimeZone.Zone));
+                // 查詢通常立即完成，此時只更新畫面一次。
+                var (locating, database, token) = StartLocating(result.Context.Origin);
+                detail.Show(new(result, row, TimeZone.Zone, Completed(locating), database));
+                _ = ShowLocationAsync(detail, locating, database, token);
             }
         }
         catch (Exception)
@@ -512,6 +535,52 @@ public sealed class ExplorerViewModel : ObservableObject
             {
                 detail.Fail("無法載入明細。", canRetry: true);
             }
+        }
+    }
+
+    /// <summary>更換或停用資料庫後，重新查詢開啟中的明細。</summary>
+    private void OnDatabaseChanged()
+    {
+        if (_detail is { Origin: { } origin } detail)
+        {
+            var (locating, database, token) = StartLocating(origin);
+            detail.ShowLocation(Completed(locating), database);
+            _ = ShowLocationAsync(detail, locating, database, token);
+        }
+    }
+
+    private (Task<GeoLocation> Locating, GeoDatabaseInfo? Database, CancellationTokenSource Current) StartLocating(ClientOrigin origin)
+    {
+        var current = Restart(ref _locationCancellation);
+        return _geo is null
+            ? (Task.FromResult(GeoLocation.Without(GeoState.Disabled)), null, current)
+            : (_geo.LocateAsync(origin, current.Token), _geo.Database, current);
+    }
+
+    private static GeoLocation? Completed(Task<GeoLocation> locating) => locating.IsCompletedSuccessfully ? locating.Result : null;
+
+    /// <summary>補上較晚完成的查詢。已改選其他列或更換資料庫時捨棄。</summary>
+    private async Task ShowLocationAsync(
+        DetailViewModel detail, Task<GeoLocation> locating, GeoDatabaseInfo? database, CancellationTokenSource current)
+    {
+        if (locating.IsCompletedSuccessfully)
+        {
+            return;
+        }
+
+        GeoLocation location;
+        try
+        {
+            location = await locating;
+        }
+        catch (Exception)
+        {
+            location = GeoLocation.Without(GeoState.Failed);
+        }
+
+        if (current == _locationCancellation)
+        {
+            detail.ShowLocation(location, database);
         }
     }
 }
