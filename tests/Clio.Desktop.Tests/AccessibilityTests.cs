@@ -96,7 +96,7 @@ public class AccessibilityTests
         AssertReadable(tree);
     });
 
-    private static void AssertReadable(List<AutomationPeer> tree) => Assert.DoesNotContain(
+    internal static void AssertReadable(List<AutomationPeer> tree) => Assert.DoesNotContain(
         tree, p => p.GetName().Contains("Clio.", StringComparison.Ordinal) || p.GetName().Contains('{'));
 
     private static IToggleProvider Toggle(TestWindow ui, string name) =>
@@ -107,7 +107,7 @@ public class AccessibilityTests
     private static CheckBoxAutomationPeer BoxPeer(TestWindow ui, string name) =>
         Tree(ui).OfType<CheckBoxAutomationPeer>().First(p => p.GetName() == name);
 
-    private static List<AutomationPeer> Tree(TestWindow ui) =>
+    internal static List<AutomationPeer> Tree(TestWindow ui) =>
         [.. Walk(UIElementAutomationPeer.CreatePeerForElement(ui.Window))];
 
     private static IEnumerable<AutomationPeer> Walk(AutomationPeer peer)

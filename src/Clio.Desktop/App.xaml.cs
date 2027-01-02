@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using Clio.GeoIp;
 using Clio.Import;
 using Clio.Presentation;
 using Clio.Storage;
@@ -28,10 +29,14 @@ public partial class App : System.Windows.Application
         var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Clio");
         var rules = new JsonSourceRuleStore(Path.Combine(data, "rules.json"));
         _store = new DuckDbSessionStore(Path.Combine(data, "Sessions"));
-        new MainWindow(new ShellViewModel(
-            new FileSourcePicker(), new SourcePreparer(rules), new ImportService(_store, rules), _store,
+        var picker = new FileSourcePicker();
+        var shell = new ShellViewModel(
+            picker, new SourcePreparer(rules), new ImportService(_store, rules), _store,
             sessions: _store, rules: rules, analysis: _store,
-            proxies: new JsonProxySettingsStore(Path.Combine(data, "proxy.json")))).Show();
+            proxies: new JsonProxySettingsStore(Path.Combine(data, "proxy.json")),
+            geo: new GeoDatabaseViewModel(new MmdbLocator(), new JsonGeoSettingsStore(Path.Combine(data, "geoip.json")), picker));
+        new MainWindow(shell).Show();
+        _ = shell.RestoreSettingsAsync();
     }
 
     protected override void OnExit(ExitEventArgs e)

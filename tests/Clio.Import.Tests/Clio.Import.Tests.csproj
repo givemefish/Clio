@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Clio.Import/Clio.Import.csproj" />
+    <ProjectReference Include="../../src/Clio.GeoIp/Clio.GeoIp.csproj" />
+    <Compile Include="../Clio.GeoIp.Tests/MmdbWriter.cs" Link="MmdbWriter.cs" />
     <ProjectReference Include="../../src/Clio.Storage/Clio.Storage.csproj" />
     <ProjectReference Include="../../src/Clio.Presentation/Clio.Presentation.csproj" />
     <Compile Include="../Clio.Storage.Tests/SampleData.cs" Link="SampleData.cs" />
