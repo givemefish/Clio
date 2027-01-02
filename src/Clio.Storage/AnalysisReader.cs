@@ -60,13 +60,20 @@ internal sealed class AnalysisReader(StorageSession session)
         }, cancellationToken);
 
     public Task<Page<RequestSummary>> GetMatchesAsync(MatchQuery query, CancellationToken cancellationToken) =>
-        RunAsync(query.Criteria, new Page<RequestSummary>([], query.PageNumber, 0), (connection, sql, token) =>
+        GetPageAsync(query, sql => sql.MatchPage, r => r.ReadRequestSummary(session.Id), cancellationToken);
+
+    /// <summary>範圍與排序和 <see cref="GetMatchesAsync"/> 相同。原始欄位一律為空。</summary>
+    public Task<Page<RequestDetail>> GetExportPageAsync(MatchQuery query, CancellationToken cancellationToken) =>
+        GetPageAsync(query, sql => sql.ExportPage, r => r.ReadExportDetail(session.Id), cancellationToken);
+
+    private Task<Page<T>> GetPageAsync<T>(
+        MatchQuery query, Func<AnalysisSql, string> page, Func<DuckDBDataReader, T> map, CancellationToken cancellationToken) =>
+        RunAsync(query.Criteria, new Page<T>([], query.PageNumber, 0), (connection, sql, token) =>
         {
             var offset = (query.PageNumber - 1L) * query.PageSize;
             var total = connection.Query(sql.MatchCount, sql.Parameters, r => r.GetInt64(0), token).Single();
-            List<RequestSummary> items = offset >= total ? [] : connection.Query(
-                sql.MatchPage, [.. sql.Parameters, ("limit", (long)query.PageSize), ("offset", offset)],
-                r => r.ReadRequestSummary(session.Id), token);
+            List<T> items = offset >= total ? [] : connection.Query(
+                page(sql), [.. sql.Parameters, ("limit", (long)query.PageSize), ("offset", offset)], map, token);
             return new(items, query.PageNumber, total);
         }, cancellationToken);
 

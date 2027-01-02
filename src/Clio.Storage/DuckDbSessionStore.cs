@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Net;
 using Clio.Application;
 using DuckDB.NET.Data;
 
@@ -7,7 +6,7 @@ namespace Clio.Storage;
 
 /// <summary>以暫存 DuckDB 檔案儲存工作階段，每個工作階段各有自己的子目錄與資料庫。</summary>
 /// <param name="rootDirectory">暫存的上層目錄，應位於目前使用者的本機範圍。不存在時自動建立，只會刪除自己建立的子目錄。</param>
-public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, ILogQueryService, IAnalysisQueryService
+public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, ILogQueryService, IAnalysisQueryService, IExportQueryService
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<SessionId, StorageSession> _sessions = [];
@@ -106,6 +105,25 @@ public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, IL
     public Task<Page<RequestSummary>> GetMatchesAsync(MatchQuery query, CancellationToken cancellationToken) =>
         AnalyzeAsync(query.Criteria.Baseline.Background.Session, r => r.GetMatchesAsync(query, cancellationToken), cancellationToken);
 
+    public async Task<ExportPreview> GetPreviewAsync(ExportRequest request, int maxRows, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxRows, ExportPreview.MaxRows);
+        cancellationToken.ThrowIfCancellationRequested();
+        var projection = new ExportProjection(request, Require(request.Scope.Session).Summary!);
+        if (request.Scope is ExportScope.RequestScope requests)
+        {
+            var page = await AnalyzeAsync(
+                request.Scope.Session, r => r.GetExportPageAsync(new(requests.Criteria, 1, maxRows), cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
+            return new(page.TotalCount, Array.AsReadOnly([.. page.Items.Select(projection.Project)]));
+        }
+
+        var issues = await GetIssuesAsync(new(request.Scope.Session, request.Scope.Sources, 1, maxRows), cancellationToken)
+            .ConfigureAwait(false);
+        return new(issues.TotalCount, Array.AsReadOnly([.. issues.Items.Select(projection.Project)]));
+    }
+
     /// <summary>供測試直接檢查資料表。</summary>
     internal StorageSession? Find(SessionId id)
     {
@@ -191,35 +209,8 @@ public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, IL
         [.. reader.GetFieldValue<List<string>>(12).Zip(
             reader.GetFieldValue<List<string?>>(13), (name, value) => new RawField(name, value))])
     {
-        Context = new(ReadOrigin(reader))
-        {
-            Device = (DerivedState)reader.GetInt32(18) switch
-            {
-                DerivedState.NotDerived => DeviceInfo.NotDerived,
-                DerivedState.Missing => DeviceInfo.Missing,
-                DerivedState.Unknown => DeviceInfo.Unknown,
-                _ => DeviceInfo.Known(reader.GetNullableString(19), reader.GetNullableString(20), (DeviceKind?)reader.GetNullableInt32(21)),
-            },
-            Referer = (DerivedState)reader.GetInt32(22) switch
-            {
-                DerivedState.NotDerived => RefererInfo.NotDerived,
-                DerivedState.Missing => RefererInfo.Missing,
-                DerivedState.Unknown => RefererInfo.Unknown,
-                _ => RefererInfo.Known(reader.GetString(23)),
-            },
-        },
+        Context = reader.ReadContext(14),
     };
-
-    private static ClientOrigin ReadOrigin(DuckDBDataReader reader)
-    {
-        var peer = reader.IsDBNull(14) ? null : IPAddress.Parse(reader.GetString(14));
-        return (OriginEvidence)reader.GetInt32(16) switch
-        {
-            OriginEvidence.DirectPeer => ClientOrigin.Direct(peer!),
-            OriginEvidence.ForwardedChain => ClientOrigin.Forwarded(peer!, IPAddress.Parse(reader.GetString(15))),
-            _ => ClientOrigin.Unknown(peer, (OriginUnknownReason)reader.GetInt32(17)),
-        };
-    }
 
     private static IssueSummary ReadIssue(DuckDBDataReader reader, SessionId session) => new(
         new(session, reader.GetInt32(0), reader.GetInt64(1)),
