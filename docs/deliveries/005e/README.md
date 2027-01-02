@@ -1,6 +1,6 @@
 # 005E 交付說明 · 匯出整體驗收
 
-**狀態**　待 Codex 驗收。依[任務書](../../tasks/005e-regression.md)與 [005 架構](../../design/005-export.md)驗證，以含 PR #38、#40 的 `main`（`2803287`）為基礎。這是 005 的最後一個階段。
+**狀態**　初驗 R1、R2 已補齊授權來源與次數，待 Codex 複驗。依[任務書](../../tasks/005e-regression.md)與 [005 架構](../../design/005-export.md)驗證，以含 PR #38、#40 的 `main`（`2803287`）為基礎。這是 005 的最後一個階段。
 
 整體驗證沒有發現產品問題，`src` 與 005D 完全相同，也沒有新增套件。
 
@@ -101,16 +101,30 @@ Release 建置 0 警告、0 錯誤。Windows 通過 841 項。Ubuntu 通過 751 
 
 公開儲存庫的標準執行器，免費。分支皆為 `claude/project-thread-lkngoc`，日期為 2027-01-02（台北）。
 
-| 時間 | 目的 | 結果 |
-| --- | --- | --- |
-| 20:52 | Windows 全部測試 | [1 項失敗](https://github.com/givemefish/Clio/actions/runs/53299969518)。新測試在背景刪除舊暫存前就核對，改為等待刪除完成 |
-| 20:52 | 125% 縮放的全部視窗測試 | [通過](https://github.com/givemefish/Clio/actions/runs/53299969516)，3 分 34 秒 |
-| 20:52 | 大檔，實際程式 | [失敗](https://github.com/givemefish/Clio/actions/runs/53299969526)。腳本在視窗出現前就開始操作 |
-| 20:52 | 100 萬與 300 萬筆量測 | [逾時](https://github.com/givemefish/Clio/actions/runs/53299969521)。超過 5 分鐘而中止，前五項數字有效 |
-| 20:58 | Windows 全部測試 | [通過](https://github.com/givemefish/Clio/actions/runs/53300593989)，4 分 52 秒 |
-| 20:58 | 大檔，實際程式 | [逾時](https://github.com/givemefish/Clio/actions/runs/53300593996)。匯出都完成，取消的檢查腳本以檔案大小判斷時機，一直沒有等到條件成立 |
-| 20:58 | 300 萬筆 XLSX 量測與讀回 | [逾時](https://github.com/givemefish/Clio/actions/runs/53300594000)。量測完成，讀回未完成，改在 Linux 核對 |
-| 21:08 | 大檔，實際程式，含取消與逐列核對 | [通過](https://github.com/givemefish/Clio/actions/runs/53301673586)，3 分 23 秒 |
+| 時間 | 目的 | 結果 | 當日累計 |
+| --- | --- | --- | --- |
+| 20:52 | Windows 全部測試 | [1 項失敗](https://github.com/givemefish/Clio/actions/runs/53299969518)。新測試在背景刪除舊暫存前就核對，改為等待刪除完成 | 36 |
+| 20:52 | 125% 縮放的全部視窗測試 | [通過](https://github.com/givemefish/Clio/actions/runs/53299969516)，3 分 34 秒 | 37 |
+| 20:52 | 大檔，實際程式 | [失敗](https://github.com/givemefish/Clio/actions/runs/53299969526)。腳本在視窗出現前就開始操作 | 38 |
+| 20:52 | 100 萬與 300 萬筆量測 | [逾時](https://github.com/givemefish/Clio/actions/runs/53299969521)。超過 5 分鐘而中止，前五項數字有效 | 39 |
+| 20:58 | Windows 全部測試 | [通過](https://github.com/givemefish/Clio/actions/runs/53300593989)，4 分 52 秒 | 40 |
+| 20:58 | 大檔，實際程式 | [逾時](https://github.com/givemefish/Clio/actions/runs/53300593996)。匯出都完成，取消的檢查腳本以檔案大小判斷時機，一直沒有等到條件成立 | 41 |
+| 20:58 | 300 萬筆 XLSX 量測與讀回 | [逾時](https://github.com/givemefish/Clio/actions/runs/53300594000)。量測完成，讀回未完成，改在 Linux 核對 | 42 |
+| 21:08 | 大檔，實際程式，含取消與逐列核對 | [通過](https://github.com/givemefish/Clio/actions/runs/53301673586)，3 分 23 秒 | 43 |
+
+同一時間啟動的執行依表格順序編號。當日含其他階段共 43 次，包含失敗與中止。
+
+#### 次數的授權來源
+
+| 範圍 | 授權 |
+| --- | --- |
+| 第 1 至 30 次 | 當時的常態授權，每日 30 次 |
+| 第 31 至 35 次 | 專案負責人 20:16 選擇「今天再開放 5 次」，只限當日的 005D，見 [005D 紀錄](../005d/README.md) |
+| 第 36 至 43 次 | 專案負責人 20:45 取消每日上限，早於 20:52 的第 36 次 |
+
+專案負責人 20:45 在專案對話回覆「今天額外開放的 5 次已經用完」的說明，原文為：「我現在的repo應該是設成public應該可以不用再管那個限制了吧」。Claude 當時確認儲存庫為公開，並回覆之後不再受每日 30 次限制，保留單次 5 分鐘與標準執行器，改回私人時先詢問。
+
+因此後續規則是：不限每日次數，其餘條件不變，仍逐次記錄。
 
 ## 未驗證
 
