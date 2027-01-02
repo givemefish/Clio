@@ -335,7 +335,8 @@ public sealed class ExportRegressionTests : ImportFixture
         _queries.BeforeReply = null;
 
         await ImportAsync(Write("2.log", Web02));
-        Assert.Single(Directory.GetDirectories(Sessions));
+        // 新結果顯示後才在背景刪除舊的暫存。
+        await UiThread.Until(() => Directory.GetDirectories(Sessions).Length == 1);
         await OpenAsync();
         late.SetResult();
         await Task.Delay(50);
