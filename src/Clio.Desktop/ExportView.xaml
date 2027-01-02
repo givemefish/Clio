@@ -56,11 +56,7 @@
                         BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="6" Padding="16,10" Margin="0,12,0,0">
                     <DockPanel>
                         <Button x:Name="ExportFileButton" DockPanel.Dock="Right" Content="選擇位置並匯出" Command="{Binding ExportCommand}" Style="{StaticResource PrimaryButton}" Margin="12,0,0,0" />
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock x:Name="MatchText" Text="{Binding MatchText}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                            <TextBlock x:Name="ConfirmHint" Text="請先在最下方確認可能含個資的欄位。" Style="{StaticResource MutedText}" TextWrapping="Wrap"
-                                       Visibility="{Binding NeedsConfirmation, Converter={StaticResource Visible}}" />
-                        </StackPanel>
+                        <TextBlock x:Name="MatchText" Text="{Binding MatchText}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
                     </DockPanel>
                 </Border>
                 <ScrollViewer x:Name="ExportScroll" TabIndex="1" KeyboardNavigation.TabNavigation="Local" VerticalScrollBarVisibility="Auto" Focusable="False" Padding="0,0,6,0">
@@ -127,12 +123,15 @@
                                     <TextBlock Text="IP 與來源資訊 · 預設不匯出" Style="{StaticResource SectionTitle}" />
                                     <ItemsControl x:Name="SourceFieldItems" ItemsSource="{Binding SourceFields}" Style="{StaticResource FieldGroup}" AutomationProperties.Name="IP 與來源資訊" />
                                 </StackPanel>
+                                <Border Background="{DynamicResource WarningFill}" CornerRadius="4" Padding="12,8" Margin="0,10,0,0" Visibility="{Binding HasSensitiveFields, Converter={StaticResource Visible}}">
+                                    <TextBlock x:Name="SensitiveText" Text="{Binding SensitiveText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                </Border>
                                 <TextBlock x:Name="NoFieldsText" Text="至少要選取一個欄位才能匯出。" Foreground="{DynamicResource ErrorText}" Margin="0,8,0,0"
                                            AutomationProperties.LiveSetting="Assertive" Visibility="{Binding HasNoFields, Converter={StaticResource Visible}}" />
                             </StackPanel>
                         </Border>
 
-                        <Border Style="{StaticResource Card}">
+                        <Border Style="{StaticResource Card}" Margin="0">
                             <StackPanel x:Name="PreviewArea">
                                 <TextBlock Text="預覽" Style="{StaticResource CardTitle}" />
                                 <TextBlock x:Name="PreviewText" Text="{Binding PreviewText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
@@ -142,16 +141,6 @@
                                 <ListView x:Name="PreviewList" ItemsSource="{Binding PreviewRows}" PreviewMouseWheel="OnPreviewWheel" Margin="0,8,0,0"
                                           ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="匯出預覽"
                                           Visibility="{Binding HasPreviewRows, Converter={StaticResource Visible}}" />
-                            </StackPanel>
-                        </Border>
-
-                        <Border Style="{StaticResource Card}" Background="{DynamicResource WarningFill}" Margin="0" Visibility="{Binding HasSensitiveFields, Converter={StaticResource Visible}}">
-                            <StackPanel>
-                                <TextBlock x:Name="SensitiveText" Text="{Binding SensitiveText}" TextWrapping="Wrap" />
-                                <CheckBox x:Name="ConfirmBox" IsChecked="{Binding IsConfirmed}" Margin="0,10,0,0"
-                                          AutomationProperties.Name="我已確認要匯出這些欄位" AutomationProperties.HelpText="{Binding SensitiveText}">
-                                    <TextBlock Text="我已確認要匯出這些欄位" TextWrapping="Wrap" Margin="4,0,0,0" />
-                                </CheckBox>
                             </StackPanel>
                         </Border>
                     </StackPanel>

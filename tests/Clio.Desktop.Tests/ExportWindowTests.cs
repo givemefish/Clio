@@ -94,20 +94,19 @@ public sealed partial class RealImportTests
         await TestWindow.Idle();
         Assert.Equal(("Field:peer_ip", offset), (TestWindow.Focused, ui.Find<ScrollViewer>("ExportScroll").VerticalOffset));
         Assert.Equal(16, ((GridView)list.View).Columns.Count);
-        await Show(ui, "SourceFieldItems", $"005d-03-fields-{size}", scale);
+        await Show(ui, "SensitiveText", $"005d-03-fields-{size}", scale);
         Assert.Contains("10.0.0.2", ScreenText(list));
         Assert.DoesNotContain(ScreenText(ui.Find<ExportView>("ExportPage")), t => t.Contains(SampleLogs.Secret));
 
-        Assert.False(ui.Find<Button>("ExportFileButton").IsEnabled);
-        Assert.True(ui.Find<TextBlock>("ConfirmHint").IsVisible);
-        await ui.Move(Key.Tab, "ConfirmBox");
-        await ui.Press(Key.Space);
-        Assert.False(ui.Find<TextBlock>("ConfirmHint").IsVisible);
-        ui.Capture($"005d-04-confirm-{size}", scale);
+        // 可能含個資的欄位只提醒，不需要另外確認。
+        var notice = ui.Find<TextBlock>("SensitiveText");
+        Assert.True(notice.IsVisible);
+        Assert.Contains("完整 IP（不會匿名化）", notice.Text);
+        Assert.True(ui.Find<Button>("ExportFileButton").IsEnabled);
 
         var tree = AccessibilityTests.Tree(ui);
         AccessibilityTests.AssertReadable(tree);
-        foreach (var name in new[] { "要匯出的資料", "檔案格式", "對端 IP，peer_ip，可能含個資", "時間（UTC），time_utc", "我已確認要匯出這些欄位", "選擇位置並匯出", "匯出預覽", "來源：全部來源" })
+        foreach (var name in new[] { "要匯出的資料", "檔案格式", "對端 IP，peer_ip，可能含個資", "時間（UTC），time_utc", "選擇位置並匯出", "匯出預覽", "來源：全部來源" })
         {
             Assert.Contains(tree, p => p.GetName() == name);
         }
@@ -115,8 +114,7 @@ public sealed partial class RealImportTests
         Assert.DoesNotContain(tree, p => p.GetAutomationId() == "RequestList" && p.IsControlElement());
 
         _exportPicker.Next = new(ExportPath("out.xlsx"), false);
-        await ui.Press(Key.Tab);
-        Assert.Equal("ExportFileButton", TestWindow.Focused);
+        await ui.Move(Key.Tab, "ExportFileButton");
         await ui.Press(Key.Enter);
         await Until(() => ui.Shell.Export is { HasResult: true, IsBusy: false });
         await TestWindow.Idle();
@@ -170,14 +168,12 @@ public sealed partial class RealImportTests
         ui.Find<Button>("ExportButton").Focus();
         await ui.Press(Key.Enter);
         await Previewed(ui);
-        await ui.Move(Key.Tab, "ConfirmBox");
-        await ui.Press(Key.Space);
+        await ui.Move(Key.Tab, "ExportFileButton");
 
         static Task Wait(CancellationToken token) => Task.Delay(Timeout.Infinite, token);
         _exports.BeforeBatch = Wait;
         File.WriteAllText(ExportPath("out.csv"), "原有內容");
         _exportPicker.Next = new(ExportPath("out.csv"), true);
-        await ui.Press(Key.Tab);
         await ui.Press(Key.Enter);
         await Until(() => ui.Shell.Export is { IsBusy: true, Progress.TotalRows: 4 });
         Assert.Equal("ExportHeading", TestWindow.Focused);

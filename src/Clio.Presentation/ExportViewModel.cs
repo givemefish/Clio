@@ -29,10 +29,10 @@ internal sealed record ExportContext(
 /// <summary>一個可勾選的欄位。</summary>
 public sealed class ExportFieldOption : ObservableObject
 {
-    private readonly Action<ExportFieldOption> _changed;
+    private readonly Action _changed;
     private bool _isSelected;
 
-    internal ExportFieldOption(ExportColumn column, Action<ExportFieldOption> changed) =>
+    internal ExportFieldOption(ExportColumn column, Action changed) =>
         (Column, _isSelected, _changed) = (column, column.IsDefault, changed);
 
     internal ExportColumn Column { get; }
@@ -51,7 +51,7 @@ public sealed class ExportFieldOption : ObservableObject
         {
             if (Set(ref _isSelected, value))
             {
-                _changed(this);
+                _changed();
             }
         }
     }
@@ -95,7 +95,6 @@ public sealed class ExportViewModel : ObservableObject
 
     private bool _isIssues;
     private int _formatIndex;
-    private bool _isConfirmed;
     private bool _isPicking;
     private bool _isBusy;
     private bool _isCanceling;
@@ -112,8 +111,8 @@ public sealed class ExportViewModel : ObservableObject
         _context = context;
         _protectedPaths = [.. inputs, .. services.ProtectedPaths];
         _isIssues = context.IsIssues;
-        _requestFields = [.. context.Requests.AvailableColumns.Select(c => new ExportFieldOption(c, OnFieldChanged))];
-        _issueFields = [.. context.Issues.AvailableColumns.Select(c => new ExportFieldOption(c, OnFieldChanged))];
+        _requestFields = [.. context.Requests.AvailableColumns.Select(c => new ExportFieldOption(c, OnSelectionChanged))];
+        _issueFields = [.. context.Issues.AvailableColumns.Select(c => new ExportFieldOption(c, OnSelectionChanged))];
         Preview = new("預覽", OnPreviewChanged);
         ExportCommand = new(() => _ = PickAndExportAsync(), () => CanExport);
         RetryCommand = new(() => _ = RunAsync(_last!.Value.Request, _last.Value.Destination), () => CanExport && _result is { CanRetry: true });
@@ -137,7 +136,6 @@ public sealed class ExportViewModel : ObservableObject
             if (value >= 0 && Set(ref _isIssues, value == 1))
             {
                 Raise(nameof(IsIssues), nameof(ScopeLines), nameof(BasicFields), nameof(SourceFields), nameof(HasSourceFields));
-                IsConfirmed = false;
                 OnSelectionChanged();
             }
         }
@@ -177,26 +175,10 @@ public sealed class ExportViewModel : ObservableObject
 
     public bool HasSensitiveFields => Selected.Any(IsSensitive);
 
+    /// <summary>只提醒，不需要另外確認。</summary>
     public string SensitiveText => HasSensitiveFields
         ? $"所選欄位可能含個資：{string.Join("、", Selected.Where(IsSensitive).Select(f => ExportText.Sensitive(f.Column.Sensitivity)).Distinct())}。"
         : "";
-
-    /// <summary>使用者確認輸出可能含個資的欄位。加入新的這類欄位後須重新確認。</summary>
-    public bool IsConfirmed
-    {
-        get => _isConfirmed;
-        set
-        {
-            if (Set(ref _isConfirmed, value))
-            {
-                Raise(nameof(NeedsConfirmation));
-                RefreshCommands();
-            }
-        }
-    }
-
-    /// <summary>只差確認就能匯出。</summary>
-    public bool NeedsConfirmation => HasSensitiveFields && !_isConfirmed;
 
     public AnalysisPanel<ExportPreview> Preview { get; }
 
@@ -283,7 +265,7 @@ public sealed class ExportViewModel : ObservableObject
 
     private IEnumerable<ExportFieldOption> Selected => Fields.Where(f => f.IsSelected);
 
-    private bool CanExport => !_isBusy && !_isPicking && !HasNoFields && !NeedsConfirmation;
+    private bool CanExport => !_isBusy && !_isPicking && !HasNoFields;
 
     /// <summary>取消匯出並等待檔案清理，不需要 UI 執行緒。</summary>
     internal async Task<string?> StopAsync()
@@ -307,20 +289,10 @@ public sealed class ExportViewModel : ObservableObject
         ? request
         : null;
 
-    private void OnFieldChanged(ExportFieldOption field)
-    {
-        if (field.IsSelected && IsSensitive(field))
-        {
-            IsConfirmed = false;
-        }
-
-        OnSelectionChanged();
-    }
-
     private void OnSelectionChanged()
     {
         Result = null;
-        Raise(nameof(HasNoFields), nameof(HasSensitiveFields), nameof(SensitiveText), nameof(NeedsConfirmation));
+        Raise(nameof(HasNoFields), nameof(HasSensitiveFields), nameof(SensitiveText));
         RefreshCommands();
         LoadPreview();
     }

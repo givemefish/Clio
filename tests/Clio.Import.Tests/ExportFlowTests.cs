@@ -49,11 +49,10 @@ public sealed class ExportFlowTests : ImportFixture
 
     private ExportFieldOption Field(string name) => Export.BasicFields.Concat(Export.SourceFields).Single(f => f.Name == name);
 
-    /// <summary>確認敏感欄後匯出，並等待結果。</summary>
+    /// <summary>匯出並等待結果。</summary>
     private async Task ExportAsync(string path, bool canOverwrite = false)
     {
         _target.Next = new(path, canOverwrite);
-        Export.IsConfirmed = true;
         Export.ExportCommand.Execute();
         await UiThread.Until(() => Export.HasResult);
     }
@@ -111,9 +110,9 @@ public sealed class ExportFlowTests : ImportFixture
         Assert.Equal(4, File.ReadAllLines(To("issues.csv")).Length);
         Assert.Equal(["clio-issues.csv"], _target.Suggested);
 
-        // 切換資料集後套用請求的條件，確認須重新勾選。
+        // 切換資料集後套用請求的條件，並清除上次結果。
         Export.DatasetIndex = 0;
-        Assert.Equal((false, false), (Export.IsConfirmed, Export.HasResult));
+        Assert.False(Export.HasResult);
         await PreviewedAsync();
         Assert.Equal(4, Export.ScopeLines.Count);
         Assert.Equal($"符合 {Explorer.RequestCount} 筆", Export.MatchText);
@@ -132,19 +131,15 @@ public sealed class ExportFlowTests : ImportFixture
     });
 
     [Fact]
-    public Task D2_sensitive_columns_need_confirmation_again_after_adding_one() => UiThread.Run(async () =>
+    public Task D2_sensitive_columns_show_a_notice_without_blocking_export() => UiThread.Run(async () =>
     {
         await ImportAsync(WriteSamples());
         await OpenAsync();
         Assert.Equal("所選欄位可能含個資：檔名、URL 路徑。", Export.SensitiveText);
-        Assert.False(Export.ExportCommand.CanExecute());
-        Export.IsConfirmed = true;
         Assert.True(Export.ExportCommand.CanExecute());
 
-        Field("status").IsSelected = false;
-        Assert.True(Export.IsConfirmed);
         Field("peer_ip").IsSelected = true;
-        Assert.False(Export.ExportCommand.CanExecute());
+        Assert.True(Export.ExportCommand.CanExecute());
         Assert.Contains("完整 IP（不會匿名化）", Export.SensitiveText);
 
         foreach (var field in Export.BasicFields.Concat(Export.SourceFields).Where(f => f.Name != "line_number"))
@@ -238,7 +233,6 @@ public sealed class ExportFlowTests : ImportFixture
             return Task.Delay(Timeout.Infinite, token);
         };
         _target.Next = new(To("out.csv"), true);
-        Export.IsConfirmed = true;
         Export.ExportCommand.Execute();
         await reading.Task;
         Assert.Equal((true, "正在匯出 out.csv"), (Export.IsBusy, Export.BusyTitle));
@@ -307,7 +301,6 @@ public sealed class ExportFlowTests : ImportFixture
             return Task.Delay(Timeout.Infinite, token);
         };
         _target.Next = new(To("out.csv"), false);
-        Export.IsConfirmed = true;
         Export.ExportCommand.Execute();
         await reading.Task;
 
