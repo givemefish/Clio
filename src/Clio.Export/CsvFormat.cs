@@ -10,8 +10,6 @@ internal sealed class CsvFormat : RowFormat
 {
     private static readonly SearchValues<char> NeedsQuotes = SearchValues.Create("\",\r\n");
 
-    private readonly StringBuilder _line = new();
-
     public override void Begin(IBufferWriter<byte> output, IReadOnlyList<ExportColumn> columns)
     {
         output.Write(Encoding.UTF8.Preamble);
@@ -20,63 +18,44 @@ internal sealed class CsvFormat : RowFormat
 
     public override void Write(IBufferWriter<byte> output, ExportRow row)
     {
-        _line.Clear();
         for (var index = 0; index < row.Values.Count; index++)
         {
             if (index > 0)
             {
-                _line.Append(',');
+                output.Write(","u8);
             }
 
-            Append(row.Values[index]);
+            // 每次都編碼完整的字串，代理對不會分成兩段。
+            Encoding.UTF8.GetBytes(Text(row.Values[index]), output);
         }
 
         // 只有一欄且為缺值時會成為空行，多數讀取程式會略過該行而少一筆。
-        if (_line.Length == 0)
-        {
-            _line.Append("\"\"");
-        }
-
-        _line.Append("\r\n");
-        foreach (var chunk in _line.GetChunks())
-        {
-            Encoding.UTF8.GetBytes(chunk.Span, output);
-        }
+        output.Write(row.Values is [{ IsMissing: true }] ? "\"\"\r\n"u8 : "\r\n"u8);
     }
 
     public override void End(IBufferWriter<byte> output)
     {
     }
 
-    private void Append(ExportValue value)
+    private static string Text(ExportValue value) => value.Type switch
     {
-        switch (value.Type)
+        null => "",
+        ExportValueType.Integer => value.Integer!.Value.ToString(CultureInfo.InvariantCulture),
+        ExportValueType.Timestamp => Time(value.UtcTicks!.Value),
+        ExportValueType.Text => Escape(value.Text!),
+        _ => throw new ArgumentOutOfRangeException(nameof(value)),
+    };
+
+    private static string Escape(string text)
+    {
+        if (IsFormula(text))
         {
-            case null:
-                break;
-            case ExportValueType.Integer:
-                _line.Append(CultureInfo.InvariantCulture, $"{value.Integer}");
-                break;
-            case ExportValueType.Timestamp:
-                _line.Append(Time(value.UtcTicks!.Value));
-                break;
-            case ExportValueType.Text:
-                var text = value.Text!;
-                if (IsFormula(text))
-                {
-                    text = "'" + text;
-                }
-
-                if (text.Length == 0 || text.AsSpan().ContainsAny(NeedsQuotes))
-                {
-                    text = $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
-                }
-
-                _line.Append(text);
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(value));
+            text = "'" + text;
         }
+
+        return text.Length == 0 || text.AsSpan().ContainsAny(NeedsQuotes)
+            ? $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\""
+            : text;
     }
 
     /// <summary>

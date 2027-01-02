@@ -15,7 +15,7 @@ def expected(n):
     source, k = n % 8, n // 8
     time = None if n % 100 == 7 else (start + timedelta(milliseconds=n // 3)).strftime("%Y-%m-%dT%H:%M:%S.%f") + "0Z"
     ip = f"192.0.2.{n % 250}"
-    return [source + 1, "P", f"WEB{source % 4}", f"S{source}", f"{source}.log", k + 2, time, "GET", f"/api/orders/{n % 20000}",
+    return [source + 1, "P", f"WEB{source % 4}", f"S{source}", f"{source}.log", k + 2, time, "GET", f"/api/orders/{n % 20000}" + ("/中文😀" if n % 7 == 0 else ""),
             500 if n % 50 == 0 else 200, 0, 0, None if n % 20 == 0 else n % 1000, n * 1000003, n % 700, ip, ip,
             "direct_peer", None, "known", "Chrome", "Windows", "desktop", "not_derived", None]
 

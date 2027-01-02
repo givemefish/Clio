@@ -68,7 +68,7 @@ RequestDetail Row(SessionId id, int source, int k)
     var n = k * 8L + source;
     DateTimeOffset? time = n % 100 == 7 ? null : start.AddTicks(n / 3 * 10_000);
     return new(
-        new(new(id, source + 1, k + 2), time, "GET", $"/api/orders/{n % 20_000}", n % 50 == 0 ? 500 : 200, n % 20 == 0 ? null : n % 1000),
+        new(new(id, source + 1, k + 2), time, "GET", $"/api/orders/{n % 20_000}{(n % 7 == 0 ? "/中文😀" : "")}", n % 50 == 0 ? 500 : 200, n % 20 == 0 ? null : n % 1000),
         0, 0, null, n * 1_000_003, n % 700, [new("cs-method", "GET")])
     {
         Context = new(ClientOrigin.Direct(IPAddress.Parse($"192.0.2.{n % 250}"))) { Device = DeviceInfo.Known("Chrome", "Windows", DeviceKind.Desktop) },

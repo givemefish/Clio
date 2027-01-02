@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
@@ -117,6 +118,88 @@ public sealed class ExportServiceTests : StoreFixture
         var expected = (isGuarded ? "'" : "") + text;
         var content = (await File.ReadAllTextAsync(Target)).Split("\r\n", 2)[1];
         Assert.Equal(text.Contains('\n') ? $"\"{expected}\",5\r\n" : $"{expected},5\r\n", content);
+    }
+
+    /// <summary>驗收 R1 的原始案例：全新的匯出只有一筆，代理對跨越內部區塊。</summary>
+    [Theory]
+    [InlineData(ExportFormat.Csv)]
+    [InlineData(ExportFormat.Json)]
+    public async Task B2_surrogate_pair_in_the_first_row_is_kept(ExportFormat format)
+    {
+        var text = $"/{new string('a', 14)}😀";
+        var session = await ImportAsync([Row(1, text)]);
+
+        await ExportAsync(Request(ExportScope.Requests(session.Id, SourceScope.All), format, ExportField.UriStem));
+
+        var content = await File.ReadAllTextAsync(Target);
+        Assert.DoesNotContain('\uFFFD', content);
+        Assert.Equal(text, format == ExportFormat.Csv
+            ? ReadCsv(Target)[1][0]
+            : JsonDocument.Parse(content).RootElement[0].GetProperty("uri_stem").GetString());
+    }
+
+    /// <summary>每次都使用全新的格式物件，內部緩衝區不沿用前一列擴充後的大小。</summary>
+    [Theory]
+    [InlineData(ExportFormat.Csv)]
+    [InlineData(ExportFormat.Json)]
+    public void B2_text_is_kept_at_every_offset_of_a_new_format(ExportFormat format)
+    {
+        var session = new SessionSummary(
+            new(Guid.NewGuid()), [new(1, "中.log", SourceAttribution.Unknown, 1, 0)]);
+        ExportField[][] selections = [[ExportField.UriStem], [ExportField.FileName, ExportField.UriStem, ExportField.BytesSent]];
+        foreach (var fields in selections)
+        {
+            var request = Request(ExportScope.Requests(session.Id, SourceScope.All), format, fields);
+            var projection = new ExportProjection(request, session);
+            foreach (var text in Enumerable.Range(0, 600).SelectMany(n => new[] { $"/{new string('a', n)}😀", $"/{new string('中', n)}😀" }))
+            {
+                var row = Row(1, text, sent: 7);
+                var output = new ArrayBufferWriter<byte>();
+                RowFormat writer = format == ExportFormat.Csv ? new CsvFormat() : new JsonFormat();
+                writer.Begin(output, request.Columns);
+                output.ResetWrittenCount();
+                writer.Write(output, projection.Project(row with { Summary = row.Summary with { Key = row.Summary.Key with { Session = session.Id } } }));
+
+                var written = Encoding.UTF8.GetString(output.WrittenSpan);
+                var expected = format == ExportFormat.Csv
+                    ? (fields.Length == 1 ? $"{text}\r\n" : $"中.log,{text},7\r\n")
+                    : text;
+                var actual = format == ExportFormat.Csv ? written : JsonDocument.Parse(written).RootElement.GetProperty("uri_stem").GetString();
+                Assert.Equal(expected, actual);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(ExportFormat.Csv)]
+    [InlineData(ExportFormat.Json)]
+    public async Task B2_text_survives_every_buffer_boundary(ExportFormat format)
+    {
+        // 多列連續匯出時，代理對與中文字的起點逐一移動。最後數筆跨越 64 KB 的寫入門檻與 1 MB 以上的編碼區塊。
+        int[] lengths = [.. Enumerable.Range(0, 600), 4095, 8191, 16_383, 32_767, 65_533, 65_534, 65_535, 65_536, 1_048_575, 1_048_576];
+        string[] texts = [.. lengths.SelectMany(n => new[] { $"/{new string('a', n)}😀", $"/{new string('中', n)}😀,\"文\"" })];
+        var session = await ImportAsync(texts.Select((text, index) => Row(index + 1, text, sent: index)));
+
+        foreach (var fields in new ExportField[][] { [ExportField.UriStem], [ExportField.FileName, ExportField.UriStem, ExportField.BytesSent] })
+        {
+            await ExportAsync(Request(ExportScope.Requests(session.Id, SourceScope.All), format, fields), To(Target, canOverwrite: true));
+
+            var column = fields.Length == 1 ? 0 : 1;
+            List<string?> read;
+            if (format == ExportFormat.Csv)
+            {
+                read = [.. ReadCsv(Target).Skip(1).Select(r => r[column])];
+            }
+            else
+            {
+                using var document = JsonDocument.Parse(await File.ReadAllBytesAsync(Target));
+                read = [.. document.RootElement.EnumerateArray().Select(r => r.GetProperty("uri_stem").GetString())];
+            }
+
+            Assert.Equal(texts.Length, read.Count);
+            // 不使用集合比較，避免失敗訊息列出數 MB 的文字。
+            Assert.Equal([], Enumerable.Range(0, texts.Length).Where(i => texts[i] != read[i]).Select(i => lengths[i / 2]));
+        }
     }
 
     [Fact]
