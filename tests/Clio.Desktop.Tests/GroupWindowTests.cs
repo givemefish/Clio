@@ -98,6 +98,7 @@ public sealed partial class RealImportTests
             await ui.Press(Key.Right);
         }
 
+        ui.Capture(capture);
         var row = Assert.IsType<ListViewItem>(Keyboard.FocusedElement);
         var scroll = Ancestors(row).OfType<ScrollViewer>().First();
         Assert.Equal((mustScroll, scroll.ScrollableWidth), (scroll.HorizontalOffset > 0, scroll.HorizontalOffset));
@@ -106,15 +107,14 @@ public sealed partial class RealImportTests
             var left = text.TranslatePoint(default, scroll).X;
             Assert.InRange(left, 0, 20);
             Assert.Same(text, Ancestors((DependencyObject)scroll.InputHitTest(text.TranslatePoint(new(text.ActualWidth / 2, text.ActualHeight / 2), scroll))).FirstOrDefault(a => a == text));
-            // 欄名與名稱對齊。
+            // 欄名也留在原處，標題列本身有 2 DIP 的內距。
             var header = Descendants(scroll).OfType<GridViewColumnHeader>().Single(h => h.Content is "環境 / 主機");
-            Assert.InRange(header.TranslatePoint(default, scroll).X, -0.5, 0.5);
+            Assert.InRange(header.TranslatePoint(default, scroll).X, -0.5, 2.5);
         }
 
         Assert.Single(Descendants(row).OfType<TextBlock>(), t => t.Text == name);
         var last = Descendants(scroll).OfType<GridViewColumnHeader>().Single(h => h.Content is "符合");
         Assert.True(last.TranslatePoint(new(last.ActualWidth, 0), scroll).X <= scroll.ViewportWidth + 0.5);
-        ui.Capture(capture);
         for (var i = 0; i < 6; i++)
         {
             await ui.Press(Key.Left);
