@@ -184,23 +184,152 @@ public sealed class AnalysisTests : ImportFixture
         Assert.Equal(0, (await Store.GetIssuesAsync(new(session.Id, SourceScope.Of([SampleT.B]), 1, 200), default)).TotalCount);
     }
 
-    /// <summary>003C C1、C2：同一份資料經由分析頁的狀態操作，畫面文字與對帳表一致。</summary>
-    [Fact]
-    public Task C1_C2_analysis_page_matches_the_reconciliation_table() => UiThread.Run(async () =>
+    private async Task<ExplorerViewModel> OpenAsync(IReadOnlyList<string> paths, params (string? Environment, string? Host, string? Site)[] names)
     {
-        var picker = new FakePicker { Next = SampleT.Write(Logs) };
+        var picker = new FakePicker { Next = paths };
         var shell = new ShellViewModel(picker, Preparer(), Importer(), Store, TimeZoneInfo.Utc, Hooked, Rules, Store);
         shell.OpenFilesCommand.Execute();
         await UiThread.Until(() => shell.Phase == ShellPhase.Prepared);
-        foreach (var (row, file) in shell.Preparation!.Rows.Zip(SampleT.Files))
+        foreach (var (row, name) in shell.Preparation!.Rows.Zip(names))
         {
-            (row.Environment, row.Host, row.Site) = (file.Attribution.Environment!, file.Attribution.Host!, file.Attribution.Site!);
+            (row.Environment, row.Host, row.Site) = (name.Environment ?? "", name.Host ?? "", name.Site ?? "");
         }
 
         shell.StartImportCommand.Execute();
         await UiThread.Until(() => shell.Phase == ShellPhase.Results);
-        var explorer = shell.Explorer!;
-        explorer.Tab = ExplorerTab.Analysis;
+        shell.Explorer!.Tab = ExplorerTab.Analysis;
+        return shell.Explorer;
+    }
+
+    private Task<ExplorerViewModel> OpenTAsync() => OpenAsync(
+        SampleT.Write(Logs), [.. SampleT.Files.Select(f => (f.Attribution.Environment, f.Attribution.Host, f.Attribution.Site))]);
+
+    private static async Task<List<string>> GroupsAsync(AnalysisViewModel analysis)
+    {
+        await UiThread.Until(() => analysis is { IsLoading: false, Groups.Panel.IsReady: true });
+        return [.. analysis.Groups.Rows.Select(r => $"{r.Name}｜{r.Baseline}｜{r.WithStatus}｜{r.ServerErrors}｜{r.ErrorRate}｜{r.Matches}")];
+    }
+
+    private static async Task ApplyAsync(AnalysisViewModel analysis, string name)
+    {
+        await GroupsAsync(analysis);
+        analysis.Groups.Selected = analysis.Groups.Rows.Single(r => r.Name == name);
+        analysis.ApplyGroupCommand.Execute();
+        await GroupsAsync(analysis);
+    }
+
+    /// <summary>003D D1、D2：任務書的逐步縮小範圍與還原。</summary>
+    [Fact]
+    public Task D1_D2_narrowing_and_back_match_the_task() => UiThread.Run(async () =>
+    {
+        var explorer = await OpenTAsync();
+        var analysis = explorer.Analysis!;
+        // 全時段下正式與測試的 WEB01 分列。
+        List<string> all = ["正式 / WEB01｜4｜4｜1｜25.00%｜4", "正式 / WEB02｜3｜2｜1｜50.00%｜3", "測試 / WEB01｜1｜1｜1｜100.00%｜1"];
+        Assert.Equal(all, await GroupsAsync(analysis));
+        analysis.Groups.SortIndex = (int)GroupSort.ErrorRate;
+        Assert.Equal([all[2], all[1], all[0]], await GroupsAsync(analysis));
+        analysis.Groups.SortIndex = 0;
+
+        analysis.EditPeriodCommand.Execute();
+        (analysis.StartText, analysis.EndText) = ("2026-08-01 10:01:00", "2026-08-01 10:02:00");
+        analysis.ApplyPeriodCommand.Execute();
+        analysis.OnlyServerErrorsCommand.Execute();
+        analysis.Groups.IsByUri = true;
+        Assert.Equal(["/pay｜4｜3｜2｜66.67%｜2"], await GroupsAsync(analysis));
+        Assert.Equal(("2", "66.67%"), (analysis.SummaryItems[0].Value, analysis.SummaryItems[1].Value));
+
+        await ApplyAsync(analysis, "/pay");
+        analysis.Groups.IsByHost = true;
+        List<string> hosts = ["正式 / WEB01｜2｜2｜1｜50.00%｜1", "正式 / WEB02｜2｜1｜1｜100.00%｜1"];
+        Assert.Equal(hosts, await GroupsAsync(analysis));
+
+        analysis.StatusIndex = 7;
+        analysis.StatusCodeText = "500";
+        analysis.ApplyCommand.Execute();
+        List<string> only500 = ["正式 / WEB01｜2｜2｜1｜50.00%｜0", hosts[1]];
+        Assert.Equal(only500, await GroupsAsync(analysis));
+
+        await ApplyAsync(analysis, "正式 / WEB02");
+        Assert.Equal([hosts[1]], await GroupsAsync(analysis));
+        Assert.Equal((3, 0), (explorer.RequestCount, explorer.IssueCount));
+
+        analysis.BackCommand.Execute();
+        Assert.Equal(only500, await GroupsAsync(analysis));
+        analysis.BackCommand.Execute();
+        Assert.Equal(["/pay｜4｜3｜2｜66.67%｜2"], await GroupsAsync(analysis));
+        Assert.Equal((false, true, "/pay"), (analysis.HasUri, analysis.HasPeriod, analysis.Groups.SelectedName));
+
+        // 沒有有效狀態時比例未知。
+        analysis.ClearConditionsCommand.Execute();
+        analysis.EditPeriodCommand.Execute();
+        (analysis.StartText, analysis.EndText) = ("2026-08-01 10:01:15", "2026-08-01 10:01:16");
+        analysis.ApplyPeriodCommand.Execute();
+        analysis.Groups.IsByHost = true;
+        Assert.Equal(["正式 / WEB02｜1｜0｜0｜—｜1"], await GroupsAsync(analysis));
+    });
+
+    /// <summary>同名站台、缺站台、缺 URL 與同站台多檔。</summary>
+    [Fact]
+    public Task D2_sites_merge_files_and_keep_missing_names_apart() => UiThread.Run(async () =>
+    {
+        const string fields = "#Fields: cs-uri-stem sc-status\n";
+        string[] paths =
+        [
+            Write("1.log", fields + "/a 500\n- 500"), Write("2.log", fields + "/a 200"), Write("3.log", fields + "/b 200"),
+            Write("4.log", fields + "/A 200"), Write("5.log", fields + "/a%2Fb 404"),
+        ];
+        var explorer = await OpenAsync(paths, ("正式", "WEB01", "Shop"), ("正式", "web01", "SHOP"), ("正式", "WEB02", "Shop"),
+            ("正式", "WEB01", null), ("正式", "WEB01", "未指定站台"));
+        var analysis = explorer.Analysis!;
+        analysis.Groups.IsBySite = true;
+        Assert.Equal(
+            ["正式 / WEB01 / Shop｜3｜3｜2｜66.67%｜3", "正式 / WEB02 / Shop｜1｜1｜0｜0.00%｜1", "正式 / WEB01 / 未指定站台｜1｜1｜0｜0.00%｜1", "正式 / WEB01 / 未指定站台｜1｜1｜0｜0.00%｜1"],
+            await GroupsAsync(analysis));
+
+        // 先取消第二個檔案，套用站台時不會把它加回來。
+        explorer.Selection.Root.Children[0].Children[0].Children[0].Children[1].ToggleCommand.Execute();
+        await ApplyAsync(analysis, "正式 / WEB01 / Shop");
+        Assert.Equal((2, "正式 / WEB01 / Shop｜2｜2｜2｜100.00%｜2"), (explorer.RequestCount, Assert.Single(await GroupsAsync(analysis))));
+        analysis.BackCommand.Execute();
+        analysis.Groups.IsByUri = true;
+        Assert.Equal(["（未記錄 URL）", "/A", "/a", "/a%2Fb", "/b"], (await GroupsAsync(analysis)).Select(r => r.Split('｜')[0]).Order(StringComparer.Ordinal).OrderBy(n => n[0] == '/'));
+        await ApplyAsync(analysis, "（未記錄 URL）");
+        Assert.Equal(["（未記錄 URL）｜1｜1｜1｜100.00%｜1"], await GroupsAsync(analysis));
+    });
+
+    [Theory]
+    [InlineData(GroupSort.ServerErrors)]
+    [InlineData(GroupSort.ErrorRate)]
+    [InlineData(GroupSort.Matches)]
+    public Task D3_every_group_appears_once_across_pages(GroupSort sort) => UiThread.Run(async () =>
+    {
+        // 第 n 個 URL 有 1 + n % 3 筆，其中 n % 2 筆為 500。
+        var lines = Enumerable.Range(0, 134).SelectMany(n => Enumerable.Range(0, 1 + n % 3).Select(i => $"/p/{n:000} {(i < n % 2 ? 500 : 200)}"));
+        var analysis = (await OpenAsync([Write("many.log", "#Fields: cs-uri-stem sc-status\n" + string.Join('\n', lines))])).Analysis!;
+        analysis.Groups.IsByUri = true;
+        analysis.Groups.SortIndex = (int)sort;
+        var (sizes, names) = (new List<int>(), new List<string>());
+        for (var page = 1; page <= 3; page++)
+        {
+            await GroupsAsync(analysis);
+            sizes.Add(analysis.Groups.Rows.Count);
+            names.AddRange(analysis.Groups.Rows.Select(r => r.Name));
+            analysis.Groups.NextPageCommand.Execute();
+        }
+
+        var expected = Enumerable.Range(0, 134).Select(n => (Name: $"/p/{n:000}", Count: 1 + n % 3, Errors: n % 2))
+            .OrderByDescending(g => sort switch { GroupSort.ServerErrors => g.Errors, GroupSort.ErrorRate => (double)g.Errors / g.Count, _ => g.Count })
+            .ThenByDescending(g => g.Count).ThenBy(g => g.Name, StringComparer.Ordinal).Select(g => g.Name);
+        Assert.Equal([50, 50, 34], sizes);
+        Assert.Equal(expected, names);
+    });
+
+    /// <summary>003C C1、C2：同一份資料經由分析頁的狀態操作，畫面文字與對帳表一致。</summary>
+    [Fact]
+    public Task C1_C2_analysis_page_matches_the_reconciliation_table() => UiThread.Run(async () =>
+    {
+        var explorer = await OpenTAsync();
         var analysis = explorer.Analysis!;
         async Task<string> Summary()
         {

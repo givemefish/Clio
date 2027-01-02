@@ -192,6 +192,15 @@ public sealed class SourceSelectionViewModel : ObservableObject
 
     public RelayCommand ClearFilterCommand { get; }
 
+    /// <summary>目前勾選的來源 ID 快照。</summary>
+    internal IReadOnlyList<int> SelectedIds => [.. _selected];
+
+    /// <summary>只在目前勾選的來源中保留這些來源，不會擴張。</summary>
+    internal void Narrow(IReadOnlyList<int> ids) => Apply(_selected.Intersect(ids));
+
+    /// <summary>還原 <see cref="SelectedIds"/> 的快照。</summary>
+    internal void Restore(IReadOnlyList<int> ids) => Apply(ids);
+
     internal SourceInfo Info(int sourceId) => _infos[sourceId];
 
     private static SourceAttribution Normalize(SourceAttribution value) => value with

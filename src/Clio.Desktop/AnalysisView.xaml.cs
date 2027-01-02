@@ -1,6 +1,8 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Clio.Presentation;
 
@@ -12,9 +14,29 @@ public partial class AnalysisView : UserControl
     private const double MinimumChartHeight = 140;
     private const double MaximumChartHeight = 220;
 
-    private bool _isSelecting;
+    private const double MinimumGroupNameWidth = 130;
 
-    public AnalysisView() => InitializeComponent();
+    private bool _isSelecting;
+    private bool _focusGroup;
+
+    public AnalysisView()
+    {
+        InitializeComponent();
+        var columns = ((GridView)GroupList.View).Columns;
+        columns.Move(columns.IndexOf(GroupNameColumn), 0);
+        DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is AnalysisViewModel old)
+            {
+                old.Groups.PropertyChanged -= OnGroupsChanged;
+            }
+
+            if (e.NewValue is AnalysisViewModel model)
+            {
+                model.Groups.PropertyChanged += OnGroupsChanged;
+            }
+        };
+    }
 
     private AnalysisViewModel? Model => DataContext as AnalysisViewModel;
 
@@ -44,9 +66,24 @@ public partial class AnalysisView : UserControl
             {
                 FocusAll(StatusCodeBox);
             }
+            else if (button == BackStepButton)
+            {
+                // 還原後由原本那一組接住焦點。查詢完成前先停在按鈕或輸入欄。
+                _focusGroup = true;
+                FocusGroup();
+                if (!BackStepButton.IsEnabled && _focusGroup)
+                {
+                    ByHostButton.Focus();
+                }
+            }
             else if (!button.IsVisible || !button.IsEnabled)
             {
-                var target = button == ClearPeriodButton || button == ApplyPeriodButton || button == CancelPeriodButton ? EditPeriodButton
+                var target = button == ApplyGroupButton ? BackStepButton
+                    : button == NextGroupsButton ? PreviousGroupsButton
+                    : button == PreviousGroupsButton ? NextGroupsButton
+                    : button == CancelGroupButton ? RetryGroupButton
+                    : button == RetryGroupButton ? (CancelGroupButton.IsVisible ? CancelGroupButton : SortBox)
+                    : button == ClearPeriodButton || button == ApplyPeriodButton || button == CancelPeriodButton ? EditPeriodButton
                     : button == CancelQueryButton && RetryQueryButton.IsVisible ? RetryQueryButton
                     : button == RetryQueryButton && CancelQueryButton.IsVisible ? CancelQueryButton
                     : (UIElement)UriBox;
@@ -74,6 +111,77 @@ public partial class AnalysisView : UserControl
         box.SelectAll();
         // 連同下方的錯誤訊息一起捲入畫面。
         (box.Parent as FrameworkElement)?.BringIntoView();
+    }
+
+    /// <summary>換頁時保留表格原本的高度，捲動位置才不會跳動。</summary>
+    private void OnGroupSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Height > 0)
+        {
+            GroupArea.MinHeight = e.NewSize.Height + GroupFrame.Margin.Top;
+        }
+
+        // GridView 沒有比例寬度，由名稱欄吸收剩餘空間。名稱欄在水平捲動時固定不動。
+        var others = ((GridView)GroupList.View).Columns.Where(c => c != GroupNameColumn).Sum(c => c.Width);
+        GroupNameColumn.Width = Math.Max(MinimumGroupNameWidth, e.NewSize.Width - others - SystemParameters.VerticalScrollBarWidth - 12);
+    }
+
+    private void OnGroupsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(GroupListViewModel.PageText) && _focusGroup)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, FocusGroup);
+        }
+    }
+
+    /// <summary>以 Tab 進入時選取第一組，不必另外按空白鍵。</summary>
+    private void OnGroupFocused(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (e.OriginalSource is ListViewItem row && GroupList.SelectedItem is null)
+        {
+            row.IsSelected = true;
+        }
+    }
+
+    /// <summary>窄視窗以左右鍵水平捲動。</summary>
+    private void OnGroupKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Left or Key.Right && e.OriginalSource is ListViewItem row)
+        {
+            DependencyObject parent = row;
+            while (parent is not (null or ScrollViewer))
+            {
+                parent = VisualTreeHelper.GetParent(parent);
+            }
+
+            if (parent is ScrollViewer scroll)
+            {
+                scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset + (e.Key == Key.Right ? 32 : -32));
+                e.Handled = true;
+            }
+        }
+    }
+
+    /// <summary>回上一步之後，把焦點放回原本套用的那一組。</summary>
+    private void FocusGroup()
+    {
+        if (!_focusGroup || Model is not { Groups: { Panel.IsLoading: false } groups })
+        {
+            return;
+        }
+
+        _focusGroup = false;
+        // 查詢期間使用者已移到別處時不搶回焦點。
+        if (!BackStepButton.IsKeyboardFocused && !ByHostButton.IsKeyboardFocused && Keyboard.FocusedElement is UIElement { IsVisible: true } and not Window
+            || groups.Selected is not { } row)
+        {
+            return;
+        }
+
+        GroupList.UpdateLayout();
+        GroupList.ScrollIntoView(row);
+        GroupList.UpdateLayout();
+        (GroupList.ItemContainerGenerator.ContainerFromItem(row) as ListViewItem)?.Focus();
     }
 
     private void OnConditionKeyDown(object sender, KeyEventArgs e)

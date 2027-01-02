@@ -29,7 +29,7 @@ public sealed class AnalysisViewModel : ObservableObject
     private const int StatusCode = 7;
 
     private readonly IAnalysisQueryService _queries;
-    private readonly SessionId _session;
+    private readonly SessionSummary _session;
     private readonly SourceSelectionViewModel _selection;
     private readonly TimeZoneSelection _timeZone;
 
@@ -39,6 +39,7 @@ public sealed class AnalysisViewModel : ObservableObject
     private UtcTickRange? _period;
 
     private string _uriText = "";
+    private UriFilter _draftUri = UriFilter.Any;
     private int _statusIndex;
     private string _statusCodeText = "";
     private string? _statusError;
@@ -57,8 +58,16 @@ public sealed class AnalysisViewModel : ObservableObject
     private int _hover = -1;
     private bool _isPreviewing;
 
+    /// <summary>每次套用一組之前的狀態，最後一筆是上一步。只存在於這個工作階段。</summary>
+    private readonly Stack<Step> _history = new();
+    private bool _isApplyingStep;
+
+    private sealed record Step(
+        string Name, IReadOnlyList<int> Sources, UriFilter Uri, StatusFilter Status, UtcTickRange? Period,
+        GroupDimension Dimension, GroupSort Sort, int PageNumber, GroupKey Key);
+
     internal AnalysisViewModel(
-        IAnalysisQueryService queries, SessionId session, SourceSelectionViewModel selection, TimeZoneSelection timeZone)
+        IAnalysisQueryService queries, SessionSummary session, SourceSelectionViewModel selection, TimeZoneSelection timeZone)
     {
         _queries = queries;
         _session = session;
@@ -67,6 +76,8 @@ public sealed class AnalysisViewModel : ObservableObject
         _timeZone.Changed += ShowTimes;
         Summary = new("摘要", OnSummaryChanged);
         Trend = new("趨勢圖", OnTrendChanged);
+        Groups = new(queries, () => Criteria, RaiseState);
+        Groups.SelectionChanged += () => ApplyGroupCommand?.Refresh();
 
         ApplyCommand = new(Apply);
         ClearConditionsCommand = new(ClearConditions, () => HasConditions || HasPendingConditions);
@@ -80,15 +91,20 @@ public sealed class AnalysisViewModel : ObservableObject
         CancelQueryCommand = new(CancelQuery, () => IsLoading);
         RetryCommand = new(Retry, () => CanRetry);
         ApplySelectionCommand = new(CommitSelection, () => _current >= 0);
+        ApplyGroupCommand = new(ApplyGroup, () => CanApplyGroup);
+        BackCommand = new(GoBack, () => _history.Count > 0);
     }
 
     public AnalysisPanel<AnalysisSummary> Summary { get; }
 
     public AnalysisPanel<Trend> Trend { get; }
 
-    public bool IsLoading => Summary.IsLoading || Trend.IsLoading;
+    /// <summary>分組比較，與摘要使用同一份條件。</summary>
+    public GroupListViewModel Groups { get; }
 
-    public bool CanRetry => Summary.CanRetry || Trend.CanRetry;
+    public bool IsLoading => Summary.IsLoading || Trend.IsLoading || Groups.Panel.IsLoading;
+
+    public bool CanRetry => Summary.CanRetry || Trend.CanRetry || Groups.Panel.CanRetry;
 
     /// <summary>沒有選取來源，不顯示任何統計。</summary>
     public bool IsSelectionEmpty => _selection.Scope.IsNone;
@@ -105,10 +121,15 @@ public sealed class AnalysisViewModel : ObservableObject
         {
             if (Set(ref _uriText, value))
             {
+                _draftUri = value.Length == 0 ? UriFilter.Any : UriFilter.Exactly(value);
+                Raise(nameof(UriHint));
                 RaiseDraft();
             }
         }
     }
+
+    /// <summary>欄位空白時的提示。由分組套用「未記錄」時沒有對應的文字可輸入。</summary>
+    public string UriHint => _draftUri is UriFilter.MissingUri ? "未記錄" : "不限";
 
     public IReadOnlyList<string> StatusOptions { get; } = ["全部", "1xx", "2xx", "3xx", "4xx", "5xx", "未記錄", "指定狀態碼"];
 
@@ -152,9 +173,14 @@ public sealed class AnalysisViewModel : ObservableObject
     public bool HasConditions => HasUri || HasStatus || HasPeriod;
 
     /// <summary>輸入欄與已套用的條件不同。</summary>
-    public bool HasPendingConditions => _uriText != UriDraft(_uri) || DraftStatus != _status;
+    public bool HasPendingConditions => _draftUri != _uri || DraftStatus != _status;
 
-    public string UriTag => _uri is UriFilter.ExactUri exact ? $"URL：{exact.Value}" : "";
+    public string UriTag => _uri switch
+    {
+        UriFilter.ExactUri exact => $"URL：{exact.Value}",
+        UriFilter.MissingUri => "URL：未記錄",
+        _ => "",
+    };
 
     public string StatusTag => HasStatus ? $"狀態：{StatusName}" : "";
 
@@ -384,6 +410,66 @@ public sealed class AnalysisViewModel : ObservableObject
         return true;
     }
 
+    // 分組 ---------------------------------------------------------------
+
+    /// <summary>以選取的一組縮小範圍。主機與站台只保留目前已勾選的該組檔案，URL 取代 URL 條件。</summary>
+    public RelayCommand ApplyGroupCommand { get; }
+
+    /// <summary>還原上次套用一組之前的來源、條件、分組與頁碼。</summary>
+    public RelayCommand BackCommand { get; }
+
+    public string BackText => _history.TryPeek(out var step) ? $"還原到套用「{step.Name}」之前" : "";
+
+    /// <summary>套用後範圍會改變才可套用。</summary>
+    private bool CanApplyGroup => Groups.Selected is { } row
+        && (row.Key is GroupKey.Uri uri ? uri.ToFilter() != _uri : _selection.SelectedIds.Except(SourcesOf(row.Key)).Any());
+
+    private IReadOnlyList<int> SourcesOf(GroupKey key) => SourceGroup.Create(
+        _session.Sources, key is GroupKey.Host ? GroupDimension.Host : GroupDimension.Site).FirstOrDefault(g => g.Key.Equals(key))?.SourceIds ?? [];
+
+    private void ApplyGroup()
+    {
+        var row = Groups.Selected!;
+        _history.Push(new(row.Name, _selection.SelectedIds, _uri, _status, _period,
+            Groups.Dimension, Groups.Sort, Groups.PageNumber, row.Key));
+        if (row.Key is GroupKey.Uri uri)
+        {
+            SetUri(uri.ToFilter());
+        }
+        else
+        {
+            _selection.Narrow(SourcesOf(row.Key));
+        }
+
+        RaiseHistory();
+    }
+
+    private void GoBack()
+    {
+        var step = _history.Pop();
+        CloseEditor();
+        ShowUri(step.Uri);
+        ShowStatus(step.Status);
+        (_uri, _status, _period) = (step.Uri, step.Status, step.Period);
+
+        // 來源與條件一起還原，只重查一次。
+        _isApplyingStep = true;
+        _selection.Restore(step.Sources);
+        _isApplyingStep = false;
+        RaiseConditions();
+        Raise(nameof(IsSelectionEmpty), nameof(HasSelection));
+        Invalidate(trend: true);
+        Groups.Restore(step.Dimension, step.Sort, step.PageNumber, step.Key);
+        LoadIfActive();
+        RaiseHistory();
+    }
+
+    private void RaiseHistory()
+    {
+        Raise(nameof(BackText));
+        BackCommand.Refresh();
+    }
+
     // 查詢 ---------------------------------------------------------------
 
     /// <summary>分析頁第一次或再次顯示。只有尚未查過目前條件時才查詢。</summary>
@@ -401,6 +487,11 @@ public sealed class AnalysisViewModel : ObservableObject
             {
                 LoadSummary();
             }
+
+            if (Groups.Panel.State == PanelState.Idle)
+            {
+                Groups.Load();
+            }
         }
     }
 
@@ -409,6 +500,11 @@ public sealed class AnalysisViewModel : ObservableObject
 
     internal void OnSourcesChanged()
     {
+        if (_isApplyingStep)
+        {
+            return;
+        }
+
         Raise(nameof(IsSelectionEmpty), nameof(HasSelection));
         Reload(trend: true);
     }
@@ -420,17 +516,29 @@ public sealed class AnalysisViewModel : ObservableObject
         _timeZone.Changed -= ShowTimes;
         Trend.Reset();
         Summary.Reset();
+        Groups.Reset();
     }
 
     private void Reload(bool trend)
     {
-        // 先讓兩個區塊都離開舊條件，再開始查詢，畫面不會混用不同條件的結果。
+        Invalidate(trend);
+        LoadIfActive();
+    }
+
+    private void Invalidate(bool trend)
+    {
+        // 先讓所有區塊都離開舊條件，再開始查詢，畫面不會混用不同條件的結果。
         if (trend)
         {
             Trend.Reset();
         }
 
         Summary.Reset();
+        Groups.Reset();
+    }
+
+    private void LoadIfActive()
+    {
         if (_isActive)
         {
             Activate();
@@ -445,22 +553,25 @@ public sealed class AnalysisViewModel : ObservableObject
 
     private void LoadSummary()
     {
-        var criteria = new AnalysisCriteria(new(Background, _period), _status);
+        var criteria = Criteria;
         _ = Summary.StartAsync(token => _queries.GetSummaryAsync(criteria, token));
     }
 
-    private AnalysisBackground Background => new(_session, _selection.Scope, _uri);
+    private AnalysisBackground Background => new(_session.Id, _selection.Scope, _uri);
+
+    private AnalysisCriteria Criteria => new(new(Background, _period), _status);
 
     private void CancelQuery()
     {
         Trend.Cancel();
         Summary.Cancel();
+        Groups.Panel.Cancel();
     }
 
     private void Retry()
     {
         // 先記下狀態。開始其中一個查詢不可影響另一個的判斷。
-        var (trend, summary) = (Trend.CanRetry, Summary.CanRetry);
+        var (trend, summary, groups) = (Trend.CanRetry, Summary.CanRetry, Groups.Panel.CanRetry);
         if (trend)
         {
             LoadTrend();
@@ -469,6 +580,11 @@ public sealed class AnalysisViewModel : ObservableObject
         if (summary)
         {
             LoadSummary();
+        }
+
+        if (groups)
+        {
+            Groups.Load();
         }
     }
 
@@ -481,12 +597,12 @@ public sealed class AnalysisViewModel : ObservableObject
         }
 
         StatusError = null;
-        SetConditions(_uriText.Length == 0 ? UriFilter.Any : UriFilter.Exactly(_uriText), status, _period);
+        SetConditions(_draftUri, status, _period);
     }
 
     private void SetUri(UriFilter uri)
     {
-        UriText = UriDraft(uri);
+        ShowUri(uri);
         SetConditions(uri, _status, _period);
     }
 
@@ -504,7 +620,7 @@ public sealed class AnalysisViewModel : ObservableObject
 
     private void ClearConditions()
     {
-        UriText = "";
+        ShowUri(UriFilter.Any);
         ShowStatus(StatusFilter.Any);
         StatusCodeText = "";
         CloseEditor();
@@ -520,22 +636,42 @@ public sealed class AnalysisViewModel : ObservableObject
         }
 
         (_uri, _status, _period) = (uri, status, period);
+        RaiseConditions();
+        Reload(trend);
+    }
+
+    private void RaiseConditions()
+    {
         Raise(nameof(HasUri), nameof(HasStatus), nameof(HasPeriod), nameof(HasConditions), nameof(UriTag), nameof(StatusTag),
             nameof(PeriodText), nameof(MetricNote));
         RaiseDraft();
         RaiseSelection();
-        Reload(trend);
     }
 
-    private void ShowStatus(StatusFilter status) => StatusIndex = status switch
+    private void ShowStatus(StatusFilter status)
     {
-        StatusFilter.AnyStatus => 0,
-        StatusFilter.MissingStatus => StatusMissing,
-        StatusFilter.StatusRange range when range.First != range.Last => range.First / 100,
-        _ => StatusCode,
-    };
+        if (status is StatusFilter.StatusRange { First: var first, Last: var last } && first == last)
+        {
+            StatusCodeText = first.ToString(CultureInfo.InvariantCulture);
+        }
 
-    private static string UriDraft(UriFilter uri) => (uri as UriFilter.ExactUri)?.Value ?? "";
+        StatusIndex = status switch
+        {
+            StatusFilter.AnyStatus => 0,
+            StatusFilter.MissingStatus => StatusMissing,
+            StatusFilter.StatusRange range when range.First != range.Last => range.First / 100,
+            _ => StatusCode,
+        };
+    }
+
+    /// <summary>讓輸入欄與條件一致。</summary>
+    private void ShowUri(UriFilter uri)
+    {
+        UriText = (uri as UriFilter.ExactUri)?.Value ?? "";
+        _draftUri = uri;
+        Raise(nameof(UriHint));
+        RaiseDraft();
+    }
 
     private void EditPeriod()
     {
@@ -693,5 +829,6 @@ public sealed class AnalysisViewModel : ObservableObject
         ClearPeriodCommand.Refresh();
         CancelQueryCommand.Refresh();
         RetryCommand.Refresh();
+        ApplyGroupCommand.Refresh();
     }
 }
