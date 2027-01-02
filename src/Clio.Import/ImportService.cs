@@ -17,9 +17,11 @@ public sealed record ImportOptions
 }
 
 /// <summary>串流解析來源檔案，套用遮罩後分批寫入新的工作階段，全部核對完成才發布。</summary>
-public sealed class ImportService(ISessionStore store, ISourceRuleStore rules, ImportOptions? options = null) : IImportService
+public sealed class ImportService(ISessionStore store, ISourceRuleStore rules, ImportOptions? options = null, IDeviceDetector? devices = null)
+    : IImportService
 {
     private readonly ImportOptions _options = options ?? new();
+    private readonly IDeviceDetector _devices = devices ?? new RuleDeviceDetector();
     private readonly W3cLogParser _parser = new();
 
     private sealed class SourceException(ImportFailureReason reason, string fileName) : Exception
@@ -44,7 +46,11 @@ public sealed class ImportService(ISessionStore store, ISourceRuleStore rules, I
             await using (writer.ConfigureAwait(false))
             {
                 await ReadAsync(request, writer, attributions, progress, cancellationToken).ConfigureAwait(false);
-                session = (await writer.CompleteAsync(attributions, cancellationToken).ConfigureAwait(false)) with { ProxySettings = request.ProxySettings };
+                session = (await writer.CompleteAsync(attributions, cancellationToken).ConfigureAwait(false)) with
+                {
+                    ProxySettings = request.ProxySettings,
+                    DeviceRulesVersion = _devices.RulesVersion,
+                };
             }
 
             // 發布前最後一次檢查。之後才收到的取消不生效。
@@ -98,7 +104,7 @@ public sealed class ImportService(ISessionStore store, ISourceRuleStore rules, I
             name = source.DisplayName;
             ReportIfDue();
             var seen = new SourceObserver(request.Rules);
-            var mapper = new RowMapper(writer.Id, source.Id, request.ProxySettings);
+            var mapper = new RowMapper(writer.Id, source.Id, request.ProxySettings, _devices);
             var results = _parser.ParseFileAsync(source.FullPath, cancellationToken).GetAsyncEnumerator(cancellationToken);
             await using (results.ConfigureAwait(false))
             {

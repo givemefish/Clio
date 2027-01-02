@@ -12,6 +12,9 @@ public sealed record SessionSummary(SessionId Id, IReadOnlyList<SourceSummary> S
 {
     /// <summary>這次匯入採用的可信代理設定。與目前設定不同時，需重新匯入才會套用新設定。</summary>
     public ProxySettings ProxySettings { get; init; } = ProxySettings.Empty;
+
+    /// <summary>這次匯入採用的 <see cref="IDeviceDetector.RulesVersion"/>。沒有判讀裝置時為 0。</summary>
+    public int DeviceRulesVersion { get; init; }
 }
 
 /// <summary>把資料夾對應到固定歸屬的本機規則。</summary>

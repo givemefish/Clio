@@ -4,7 +4,7 @@ using Clio.W3c;
 namespace Clio.Import;
 
 /// <summary>把解析結果轉為儲存契約，同時套用遮罩。未列在允許清單的欄位只留名稱。</summary>
-internal sealed class RowMapper(SessionId session, int sourceId, ProxySettings proxySettings)
+internal sealed class RowMapper(SessionId session, int sourceId, ProxySettings proxySettings, IDeviceDetector devices)
 {
     private static readonly HashSet<string> VisibleFields = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -12,7 +12,7 @@ internal sealed class RowMapper(SessionId session, int sourceId, ProxySettings p
         "sc-bytes", "cs-bytes", "time-taken", "c-ip", "s-computername", "s-sitename",
     };
 
-    private readonly ContextDeriver _context = new(proxySettings);
+    private readonly ContextDeriver _context = new(proxySettings, devices);
     private IReadOnlyList<string>? _names;
     private bool[] _visible = [];
 

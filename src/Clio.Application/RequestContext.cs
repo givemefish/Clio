@@ -108,16 +108,18 @@ public enum DerivedState
     Known,
 }
 
-/// <summary>裝置類別。數值會寫入暫存。</summary>
+/// <summary>推估的裝置類別。數值會寫入暫存。</summary>
 public enum DeviceKind
 {
     Desktop,
     Phone,
     Tablet,
+
+    /// <summary>爬蟲、監測服務與程式用戶端。</summary>
     Bot,
 }
 
-/// <summary>由 User-Agent 推估的裝置，由 004C 填入。不保存 User-Agent 原文。</summary>
+/// <summary>由 User-Agent 推估的裝置。不保存 User-Agent 原文。</summary>
 public sealed record DeviceInfo
 {
     /// <summary>名稱的長度上限，避免誤存整段 User-Agent。</summary>
@@ -152,7 +154,7 @@ public sealed record DeviceInfo
     }
 }
 
-/// <summary>由 Referer 取出的來源站點，由 004C 填入。不保存帳密、路徑、查詢與片段。</summary>
+/// <summary>由 Referer 取出的來源站點。不保存帳密、路徑、查詢與片段。</summary>
 public sealed record RefererInfo
 {
     public static readonly RefererInfo NotDerived = new(DerivedState.NotDerived, null);

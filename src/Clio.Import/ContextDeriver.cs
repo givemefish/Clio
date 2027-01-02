@@ -8,8 +8,15 @@ namespace Clio.Import;
 /// 在套用遮罩前，從原始值衍生要保存的結構化資訊。原始值只在這裡使用，不寫入暫存、例外或診斷。
 /// 欄位對應在每段 <c>#Fields</c> 重新判斷。
 /// </summary>
-internal sealed class ContextDeriver(ProxySettings settings)
+internal sealed class ContextDeriver(ProxySettings settings, IDeviceDetector detector)
 {
+    /// <summary>同一份 Log 的 User-Agent 大多重複。只在匯入一個檔案期間保留，滿了就清空。</summary>
+    private const int MaxCachedDevices = 1024;
+
+    /// <summary>過長的值不保留，讓快取的記憶體有上限。</summary>
+    private const int MaxCachedLength = 2048;
+
+    private readonly Dictionary<string, DeviceInfo> _devices = new(StringComparer.Ordinal);
     private IReadOnlyList<string>? _names;
     private string? _field;
     private OriginUnknownReason _noField;
@@ -22,7 +29,37 @@ internal sealed class ContextDeriver(ProxySettings settings)
             MapField();
         }
 
-        return new(Origin(entry));
+        return new(Origin(entry))
+        {
+            Device = Device(entry.GetValue("cs(User-Agent)")),
+            Referer = RefererParser.Parse(entry.GetValue("cs(Referer)")),
+        };
+    }
+
+    private DeviceInfo Device(string? userAgent)
+    {
+        if (userAgent is null)
+        {
+            return DeviceInfo.Missing;
+        }
+
+        if (_devices.TryGetValue(userAgent, out var device))
+        {
+            return device;
+        }
+
+        device = detector.Detect(userAgent);
+        if (userAgent.Length <= MaxCachedLength)
+        {
+            if (_devices.Count == MaxCachedDevices)
+            {
+                _devices.Clear();
+            }
+
+            _devices.Add(userAgent, device);
+        }
+
+        return device;
     }
 
     private void MapField()
