@@ -8,3 +8,7 @@
 4. B4 以合成大樣本記錄記憶體與耗時，證明記憶體不隨列數線性成長。以獨立讀取器回讀 CSV、JSON 並逐列對帳。
 
 完成後交付一個 PR，驗收並合併後進行 005C。
+
+## 005A 驗收後交接
+
+PR #36 驗收通過。合併後沿用 `ExportRequest`、`ExportProjection` 與 `IExportQueryService` 的欄位及範圍規則。寫檔前以實際檔案核對連結、別名及 Windows 延伸路徑，避免覆寫輸入或暫存。詳見 [005A 驗收](../reviews/005a-pr-36.md)。
