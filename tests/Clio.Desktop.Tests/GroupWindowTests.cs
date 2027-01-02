@@ -72,7 +72,7 @@ public sealed partial class RealImportTests
         ui.Find<Button>("ApplyGroupButton").Focus();
         await ui.Press(Key.Enter);
         await Grouped(analysis);
-        Assert.Equal(("正式 / WEB02 2 100.00% 1", "WEB02", 3L), (Ranking(analysis), ui.Shell.Explorer.Selection.Chips.Single().Name, ui.Shell.Explorer.RequestCount));
+        Assert.Equal(("正式 / WEB02 2 100.00% 1", "WEB02", 1L), (Ranking(analysis), ui.Shell.Explorer.Selection.Chips.Single().Name, ui.Shell.Explorer.RequestCount));
         Assert.Equal("BackStepButton", TestWindow.Focused);
         await Capture(ui, "GroupList", $"003d-05-narrowed-{size}");
 

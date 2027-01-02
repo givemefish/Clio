@@ -252,7 +252,8 @@ public sealed class AnalysisTests : ImportFixture
 
         await ApplyAsync(analysis, "正式 / WEB02");
         Assert.Equal([hosts[1]], await GroupsAsync(analysis));
-        Assert.Equal((3, 0), (explorer.RequestCount, explorer.IssueCount));
+        // 請求筆數套用分析條件，解析問題只依來源。
+        Assert.Equal((1, 3, 0), (explorer.RequestCount, explorer.Selection.RequestCount, explorer.IssueCount));
 
         analysis.BackCommand.Execute();
         Assert.Equal(only500, await GroupsAsync(analysis));

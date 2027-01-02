@@ -18,6 +18,7 @@ public partial class ExplorerView : UserControl
     private const double MinimumPathWidth = 160;
     private const double MinimumListWidth = 480;
     private const double MinimumDetailWidth = 280;
+    private const double MinimumListHeight = 150;
 
     public static readonly DependencyProperty OpenFilesCommandProperty =
         DependencyProperty.Register(nameof(OpenFilesCommand), typeof(ICommand), typeof(ExplorerView));
@@ -40,6 +41,8 @@ public partial class ExplorerView : UserControl
     public ExplorerView()
     {
         InitializeComponent();
+        // 分析頁與請求頁互相切換時，原本的焦點會隨頁籤內容消失。
+        AnalysisPage.ViewMatchesButton.Click += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Input, FocusList);
         DataContextChanged += OnDataContextChanged;
         Loaded += (_, _) =>
         {
@@ -342,6 +345,49 @@ public partial class ExplorerView : UserControl
                 other.Focus();
             }
         });
+    }
+
+    private void OnCancelPageClick(object sender, RoutedEventArgs e) =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () => RetryPageButton.Focus());
+
+    /// <summary>條件標籤移除後會消失，由清除或返回按鈕接住焦點。整列都消失時交給清單。</summary>
+    private void OnConditionClick(object sender, RoutedEventArgs e)
+    {
+        var source = e.OriginalSource;
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (source == ReturnButton)
+            {
+                AnalysisPage.FocusAfterReturn();
+            }
+            else if (ClearConditionsInListButton.IsVisible)
+            {
+                ClearConditionsInListButton.Focus();
+            }
+            else if (ReturnButton.IsVisible)
+            {
+                ReturnButton.Focus();
+            }
+            else
+            {
+                FocusList();
+            }
+        });
+    }
+
+    private void OnConditionBarVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) => UpdateRequestArea();
+
+    private void OnRequestAreaChanged(object sender, SizeChangedEventArgs e) => UpdateRequestArea();
+
+    /// <summary>沒有條件列時清單剛好填滿。有條件列時清單至少保留固定高度，其餘由外層捲動。</summary>
+    private void UpdateRequestArea()
+    {
+        var available = Math.Floor(RequestScroll.ActualHeight);
+        var bar = ConditionBar.IsVisible ? ConditionBar.ActualHeight : 0;
+        RequestArea.Height = bar > 0 ? Math.Max(available, Math.Ceiling(bar + MinimumListHeight)) : available;
+
+        // 載入與無資料的說明放在條件列以下。
+        PageState.Margin = new Thickness(0, bar > 0 ? Tabs.ActualHeight - RequestScroll.ActualHeight + bar : 0, 0, 0);
     }
 
     private void OnRetryPageClick(object sender, RoutedEventArgs e) =>

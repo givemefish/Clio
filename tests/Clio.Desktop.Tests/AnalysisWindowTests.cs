@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Clio.Application;
 using Clio.Application.Tests;
+using Clio.Import.Tests;
 using Clio.Presentation;
 
 namespace Clio.Desktop.Tests;
@@ -118,7 +119,7 @@ public sealed partial class RealImportTests
     public Task T_C1_C4_summary_metrics_and_table_match(int width, int height) => UiThread.Run(async () =>
     {
         var (ui, analysis) = await OpenT(width, height);
-        Assert.Equal("只依來源，不套用分析條件", ui.Find<TextBlock>("ListScopeText").Text);
+        Assert.Equal("", ui.Find<TextBlock>("ListScopeText").Text);
         ui.Capture($"003c-01-requests-{width}x{height}");
         Assert.Equal(PanelState.Idle, analysis.Trend.State);
 
@@ -388,33 +389,5 @@ public sealed partial class RealImportTests
     {
         peer.ResetChildrenCache();
         return (peer.GetChildren() ?? []).SelectMany(Peers).Prepend(peer);
-    }
-
-    /// <summary>取得資料後延後交給畫面。刻意不理會取消權杖，模擬晚到的回應。</summary>
-    private sealed class GatedAnalysis(IAnalysisQueryService inner) : IAnalysisQueryService
-    {
-        public Func<Task>? Before { get; set; }
-
-        public Task<AnalysisSummary> GetSummaryAsync(AnalysisCriteria criteria, CancellationToken cancellationToken) =>
-            ReplyAsync(inner.GetSummaryAsync(criteria, CancellationToken.None));
-
-        public Task<Trend> GetTrendAsync(TrendQuery query, CancellationToken cancellationToken) =>
-            ReplyAsync(inner.GetTrendAsync(query, CancellationToken.None));
-
-        public Task<Page<GroupRow>> GetGroupsAsync(GroupQuery query, CancellationToken cancellationToken) => inner.GetGroupsAsync(query, cancellationToken);
-
-        public Task<Page<RequestSummary>> GetMatchesAsync(MatchQuery query, CancellationToken cancellationToken) => inner.GetMatchesAsync(query, cancellationToken);
-
-        private async Task<T> ReplyAsync<T>(Task<T> query)
-        {
-            var wait = Before;
-            var result = await query;
-            if (wait is not null)
-            {
-                await wait();
-            }
-
-            return result;
-        }
     }
 }
