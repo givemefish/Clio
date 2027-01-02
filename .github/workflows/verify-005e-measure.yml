@@ -1,0 +1,31 @@
+name: verify-005e-measure
+on:
+  push:
+    branches: [claude/project-thread-lkngoc]
+    paths: [.github/workflows/verify-005e-measure.yml]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        continue-on-error: true
+      - name: measure with a 128 MB managed heap
+        env:
+          PYTHONUTF8: 1
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $out = "$env:RUNNER_TEMP\out"
+          dotnet build docs/deliveries/005b/measure.cs -c Release --nologo
+          $env:DOTNET_GCHeapHardLimit = '0x8000000'
+          dotnet run --no-build -c Release docs/deliveries/005b/measure.cs -- 1000000 $out
+          dotnet run --no-build -c Release docs/deliveries/005b/measure.cs -- 3000000 $out

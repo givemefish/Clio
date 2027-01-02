@@ -1,0 +1,37 @@
+name: verify-005e-large
+on:
+  push:
+    branches: [claude/project-thread-lkngoc]
+    paths: [.github/workflows/verify-005e-large.yml]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        continue-on-error: true
+      - run: dotnet build src/Clio.Desktop -c Release --nologo
+      - name: real program, large file
+        run: ./.github/large.ps1 "$env:RUNNER_TEMP\shots" 1000000
+      - name: check files
+        env:
+          PYTHONUTF8: 1
+        run: python docs/deliveries/005e/large.py check 1000000 "$env:RUNNER_TEMP\out\large.csv" "$env:RUNNER_TEMP\out\large.xlsx" "$env:RUNNER_TEMP\out\large.json"
+      - name: screenshots
+        if: always()
+        run: |
+          Copy-Item "$env:RUNNER_TEMP\shots\*.png" docs/deliveries/005e/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/deliveries/005e
+          git commit -m "temp: 005E screenshots"
+          git push origin HEAD:refs/heads/${{ github.ref_name }}
