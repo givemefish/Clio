@@ -327,6 +327,8 @@
                                 Visibility="{Binding IsListTab, Converter={StaticResource Visible}}">
                             <DockPanel>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="ExportButton" TabIndex="3" Content="匯出" Command="{Binding ExportCommand}" Padding="12,4" FontSize="13" Margin="0,0,14,0"
+                                            ToolTip="匯出目前範圍的全部資料" Visibility="{Binding HasExport, Converter={StaticResource Visible}}" />
                                     <Button x:Name="PreviousButton" TabIndex="3" Style="{StaticResource IconButton}" Command="{Binding PreviousPageCommand}"
                                             Click="OnPagerClick" AutomationProperties.Name="上一頁">
                                         <Path Style="{StaticResource Icon}" Data="{StaticResource LeftIcon}" Width="12" Height="12" />

@@ -62,6 +62,7 @@ public sealed class ShellViewModel : ObservableObject
     private readonly IAnalysisQueryService? _analysis;
     private readonly IProxySettingsStore? _proxies;
     private readonly GeoDatabaseViewModel? _geo;
+    private readonly ExportServices? _exports;
 
     private bool _isSelecting;
     private CancellationTokenSource? _prepareCancellation;
@@ -77,6 +78,9 @@ public sealed class ShellViewModel : ObservableObject
     private PreparationViewModel? _preparation;
     private ImportProgress _progress = new("", 0, 0, 0, 0);
     private ExplorerViewModel? _explorer;
+    private ExportViewModel? _export;
+    // 目前結果的輸入檔，匯出時不可覆寫。
+    private IReadOnlyList<string> _inputs = [];
 
     /// <summary>準備時間超過此值才切換到等待畫面，避免畫面閃動。</summary>
     private static readonly TimeSpan PreparingDelay = TimeSpan.FromMilliseconds(200);
@@ -91,11 +95,13 @@ public sealed class ShellViewModel : ObservableObject
     /// <param name="analysis">統計已發布的結果。省略時不顯示趨勢與統計。</param>
     /// <param name="proxies">每次匯入開始時讀取的可信代理設定。省略時不信任任何代理。</param>
     /// <param name="geo">地理資料庫。省略時明細不查詢位置。</param>
+    /// <param name="exports">匯出。省略時不顯示匯出。</param>
     public ShellViewModel(
         ISourcePicker picker, ISourcePreparer preparer, IImportService importer, ILogQueryService queries, TimeZoneInfo? zone = null,
         ISessionStore? sessions = null, ISourceRuleStore? rules = null, IAnalysisQueryService? analysis = null,
-        IProxySettingsStore? proxies = null, GeoDatabaseViewModel? geo = null)
+        IProxySettingsStore? proxies = null, GeoDatabaseViewModel? geo = null, ExportServices? exports = null)
     {
+        _exports = exports;
         _proxies = proxies;
         _geo = geo;
         _sessions = sessions;
@@ -159,7 +165,7 @@ public sealed class ShellViewModel : ObservableObject
     public SettingsViewModel Settings { get; }
 
     /// <summary>可以開檔或接受拖放。</summary>
-    public bool CanOpen => !_isSelecting && !IsBusy && !_isShuttingDown && !Settings.IsOpen;
+    public bool CanOpen => !_isSelecting && !IsBusy && !_isShuttingDown && !Settings.IsOpen && _export is null;
 
     public Notice? Notice
     {
@@ -200,6 +206,22 @@ public sealed class ShellViewModel : ObservableObject
 
     /// <summary>上一次成功的結果。匯入、取消與失敗都不會清除。</summary>
     public ExplorerViewModel? Explorer { get => _explorer; private set => Set(ref _explorer, value); }
+
+    /// <summary>開啟中的匯出畫面，關閉時為 <see langword="null"/>。開啟期間不能開檔或匯入，因此工作階段與條件都不會改變。</summary>
+    public ExportViewModel? Export
+    {
+        get => _export;
+        private set
+        {
+            if (Set(ref _export, value))
+            {
+                Raise(nameof(IsExportOpen));
+                RefreshCommands();
+            }
+        }
+    }
+
+    public bool IsExportOpen => _export is not null;
 
     public RelayCommand OpenFilesCommand { get; }
 
@@ -313,7 +335,7 @@ public sealed class ShellViewModel : ObservableObject
                 }
             }
 
-            var progress = new ContextProgress(value =>
+            var progress = new ContextProgress<ImportProgress>(value =>
             {
                 // 結束後才送達的進度不屬於目前的工作。
                 if (_importCancellation == cancellation)
@@ -338,7 +360,8 @@ public sealed class ShellViewModel : ObservableObject
         {
             case ImportOutcome.Completed completed:
                 _explorer?.Deactivate();
-                Explorer = new(_queries, completed.Session, _timeZone, _analysis, _geo);
+                Explorer = new(_queries, completed.Session, _timeZone, _analysis, _geo, _exports is null ? null : OpenExport);
+                _inputs = [.. request.Sources.Select(s => s.FullPath)];
                 replaced = _session;
                 _session = completed.Session.Id;
                 _sessionProxies = completed.Session.ProxySettings;
@@ -405,7 +428,7 @@ public sealed class ShellViewModel : ObservableObject
     /// <summary>
     /// 關閉程式前呼叫。取消進行中的工作，等待資源釋放後清除所有暫存。
     /// </summary>
-    /// <returns>仍無法刪除的暫存資料夾。</returns>
+    /// <returns>仍無法刪除的暫存資料夾與匯出暫存檔。</returns>
     public async Task<IReadOnlyList<string>> ShutDownAsync()
     {
         _isShuttingDown = true;
@@ -418,15 +441,29 @@ public sealed class ShellViewModel : ObservableObject
         }
 
         await _import;
+        // 匯出仍在讀取工作階段，須先結束才能釋放。
+        IReadOnlyList<string> leftover = await StopExportAsync() is { } path ? [path] : [];
         _explorer?.Deactivate();
         _geo?.ShutDown();
         if (_sessions is null)
         {
-            return [];
+            return leftover;
         }
 
         await _sessions.DisposeAsync();
-        return _sessions.UncleanedDirectories;
+        return [.. leftover, .. _sessions.UncleanedDirectories];
+    }
+
+    /// <summary>取消匯出並等待暫存檔清除。不需要 UI 執行緒，登出或關機時可以直接等待。</summary>
+    /// <returns>無法刪除的暫存檔。</returns>
+    public Task<string?> StopExportAsync() => _export?.StopAsync() ?? Task.FromResult<string?>(null);
+
+    private void OpenExport(ExportContext context)
+    {
+        if (_phase == ShellPhase.Results && CanOpen)
+        {
+            Export = new(_exports!, context, _inputs, () => Export = null);
+        }
     }
 
     /// <summary>標示目前結果是否仍採用已儲存的代理設定。</summary>
@@ -504,23 +541,5 @@ public sealed class ShellViewModel : ObservableObject
         CancelImportCommand.Refresh();
         RetryImportCommand.Refresh();
         Settings.Refresh();
-    }
-
-    /// <summary>有 UI 執行緒時轉回該執行緒，否則直接呼叫。</summary>
-    private sealed class ContextProgress(Action<ImportProgress> handler) : IProgress<ImportProgress>
-    {
-        private readonly SynchronizationContext? _context = SynchronizationContext.Current;
-
-        public void Report(ImportProgress value)
-        {
-            if (_context is null)
-            {
-                handler(value);
-            }
-            else
-            {
-                _context.Post(_ => handler(value), null);
-            }
-        }
     }
 }

@@ -41,7 +41,7 @@ public sealed class ExplorerViewModel : ObservableObject
 
     internal ExplorerViewModel(
         ILogQueryService queries, SessionSummary session, TimeZoneSelection timeZone, IAnalysisQueryService? analysis = null,
-        GeoDatabaseViewModel? geo = null)
+        GeoDatabaseViewModel? geo = null, Action<ExportContext>? export = null)
     {
         _geo = geo;
         if (geo is not null)
@@ -63,6 +63,8 @@ public sealed class ExplorerViewModel : ObservableObject
         RetryPageCommand = new(() => _ = LoadPageAsync(), () => _loadFailed);
         CancelPageCommand = new(CancelPage, () => CanCancelPage);
         ReturnToAnalysisCommand = new(() => Tab = ExplorerTab.Analysis, () => HasAnalysis);
+        HasExport = export is not null;
+        ExportCommand = new(() => export!(CreateExportContext()), () => HasExport && IsListTab);
         OpenDetailCommand = new(OpenDetail, () => _selectedRow is not null);
         CloseDetailCommand = new(CloseDetail, () => _detail is not null);
         RetryDetailCommand = new(OpenDetail, () => _selectedRow is not null);
@@ -100,6 +102,8 @@ public sealed class ExplorerViewModel : ObservableObject
     public AnalysisViewModel? Analysis { get; }
 
     public bool HasAnalysis => Analysis is not null;
+
+    public bool HasExport { get; }
 
     public bool IsAnalysisTab => _tab == ExplorerTab.Analysis;
 
@@ -180,6 +184,7 @@ public sealed class ExplorerViewModel : ObservableObject
                 _isFromAnalysis &= _tab != ExplorerTab.Analysis;
                 Raise(nameof(TabIndex), nameof(SortText), nameof(IsAnalysisTab), nameof(IsListTab));
                 RaiseConditions();
+                ExportCommand.Refresh();
                 GoToPage(1);
                 if (IsAnalysisTab)
                 {
@@ -300,6 +305,9 @@ public sealed class ExplorerViewModel : ObservableObject
     /// <summary>回到分析頁。條件、分組頁碼與選取都保留。</summary>
     public RelayCommand ReturnToAnalysisCommand { get; }
 
+    /// <summary>匯出目前範圍的全部符合列，包含尚未載入的頁面。</summary>
+    public RelayCommand ExportCommand { get; }
+
     public RelayCommand OpenDetailCommand { get; }
 
     public RelayCommand CloseDetailCommand { get; }
@@ -341,6 +349,18 @@ public sealed class ExplorerViewModel : ObservableObject
         }
 
         _detail?.ShowTime(TimeZone.Zone);
+    }
+
+    /// <summary>固定開啟匯出當下的來源與條件。</summary>
+    private ExportContext CreateExportContext()
+    {
+        var sources = new FieldLine("來源", Selection.ScopeText ?? Selection.SummaryText);
+        return new(
+            Analysis is null ? ExportScope.Requests(_session.Id, Selection.Scope) : ExportScope.Requests(Analysis.Criteria),
+            [sources, .. Analysis?.ScopeLines ?? []],
+            ExportScope.Issues(_session.Id, Selection.Scope),
+            [sources],
+            _tab == ExplorerTab.Issues);
     }
 
     private static CancellationTokenSource Restart(ref CancellationTokenSource current)

@@ -116,6 +116,7 @@ internal sealed class TestWindow : IDisposable
 
     public T Find<T>(string name) where T : FrameworkElement =>
         (T)(Window.FindName(name) ?? Explorer.FindName(name) ?? ((SettingsView)Window.FindName("SettingsPage")).FindName(name) ?? ((AnalysisView)Explorer.FindName("AnalysisPage")).FindName(name)
+            ?? ((ExportView)Window.FindName("ExportPage")).FindName(name)
             ?? throw new InvalidOperationException(name));
 
     private ExplorerView Explorer => (ExplorerView)Window.FindName("ExplorerView");
@@ -232,6 +233,7 @@ internal sealed class TestWindow : IDisposable
         ListViewItem { DataContext: TrendBucketRow bucket } => $"Bucket:{bucket.Index}",
         ListViewItem { DataContext: GroupRowViewModel group } => $"Group:{group.Name}",
         TreeViewItem { DataContext: SourceNode node } => $"Tree:{node.Name}",
+        CheckBox { DataContext: ExportFieldOption option } => $"Field:{option.Name}",
         TextBox box => System.Windows.Automation.AutomationProperties.GetName(box),
         TabItem tab => tab.IsSelected ? "SelectedTab" : "Tab",
         FrameworkElement element => element.Name.Length > 0 ? element.Name : element.GetType().Name,

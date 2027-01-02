@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using Clio.Export;
 using Clio.GeoIp;
 using Clio.Import;
 using Clio.Presentation;
@@ -12,6 +13,7 @@ public partial class App : System.Windows.Application
     private static readonly TimeSpan CleanupLimit = TimeSpan.FromSeconds(5);
 
     private DuckDbSessionStore? _store;
+    private ShellViewModel? _shell;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -30,13 +32,15 @@ public partial class App : System.Windows.Application
         var rules = new JsonSourceRuleStore(Path.Combine(data, "rules.json"));
         _store = new DuckDbSessionStore(Path.Combine(data, "Sessions"));
         var picker = new FileSourcePicker();
-        var shell = new ShellViewModel(
+        // 匯出不可覆寫輸入檔、工作階段暫存與 Clio 的設定。
+        _shell = new ShellViewModel(
             picker, new SourcePreparer(rules), new ImportService(_store, rules), _store,
             sessions: _store, rules: rules, analysis: _store,
             proxies: new JsonProxySettingsStore(Path.Combine(data, "proxy.json")),
-            geo: new GeoDatabaseViewModel(new MmdbLocator(), new JsonGeoSettingsStore(Path.Combine(data, "geoip.json")), picker));
-        new MainWindow(shell).Show();
-        _ = shell.RestoreSettingsAsync();
+            geo: new GeoDatabaseViewModel(new MmdbLocator(), new JsonGeoSettingsStore(Path.Combine(data, "geoip.json")), picker),
+            exports: new ExportServices(_store, new ExportService(_store), picker, [data]));
+        new MainWindow(_shell).Show();
+        _ = _shell.RestoreSettingsAsync();
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -44,7 +48,13 @@ public partial class App : System.Windows.Application
         // 主視窗關閉時已清理。登出或關機會略過該流程，在此限時補做。
         if (_store is { } store)
         {
-            Task.Run(() => store.DisposeAsync().AsTask()).Wait(CleanupLimit);
+            // 匯出暫存檔在目的資料夾，同樣須在結束前清除。
+            var export = _shell!.StopExportAsync();
+            Task.Run(async () =>
+            {
+                await export;
+                await store.DisposeAsync();
+            }).Wait(CleanupLimit);
         }
 
         base.OnExit(e);

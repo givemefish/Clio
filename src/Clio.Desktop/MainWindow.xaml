@@ -143,12 +143,17 @@
 
         <Grid>
             <views:SettingsView x:Name="SettingsPage" DataContext="{Binding Settings}" Visibility="{Binding IsOpen, Converter={StaticResource Visible}}" />
-            <!-- 開啟設定時只隱藏，保留選取與捲動位置。 -->
+            <views:ExportView x:Name="ExportPage" DataContext="{Binding Export}"
+                              Visibility="{Binding DataContext.IsExportOpen, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource Visible}}" />
+            <!-- 開啟設定或匯出時只隱藏，保留選取與捲動位置。 -->
             <Grid x:Name="PhaseArea">
             <Grid.Style>
                 <Style TargetType="Grid">
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding Settings.IsOpen}" Value="True">
+                            <Setter Property="Visibility" Value="Hidden" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsExportOpen}" Value="True">
                             <Setter Property="Visibility" Value="Hidden" />
                         </DataTrigger>
                     </Style.Triggers>

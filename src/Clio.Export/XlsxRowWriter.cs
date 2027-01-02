@@ -62,19 +62,11 @@ internal sealed class XlsxRowWriter(
                     // 缺值不產生儲存格，與空字串不同。
                     break;
                 case ExportValueType.Integer when value.Integer is >= -MaxExactInteger and <= MaxExactInteger:
-                    Put($"""<c r="{_letters[index]}{number}" s="1"><v>{value.Integer.Value.ToString(CultureInfo.InvariantCulture)}</v></c>""");
-                    break;
-                case ExportValueType.Integer:
-                    PutText(index, number, value.Integer!.Value.ToString(CultureInfo.InvariantCulture));
-                    break;
-                case ExportValueType.Timestamp:
-                    PutText(index, number, RowFormat.Time(value.UtcTicks!.Value));
-                    break;
-                case ExportValueType.Text:
-                    PutText(index, number, value.Text!);
+                    Put($"""<c r="{_letters[index]}{number}" s="1"><v>{value.ToText()}</v></c>""");
                     break;
                 default:
-                    throw new ArgumentOutOfRangeException(nameof(row));
+                    PutText(index, number, value.ToText()!);
+                    break;
             }
         }
 
@@ -165,13 +157,33 @@ internal sealed class XlsxRowWriter(
     /// <summary>0 為 A，26 為 AA。</summary>
     private static string Letters(int index) => (index < 26 ? "" : Letters(index / 26 - 1)) + (char)('A' + index % 26);
 
+    /// <summary>
+    /// 欄寬，單位約為一個數字的寬度。資料以串流寫出，無法依內容計算，因此依欄位固定。
+    /// 數值欄須容納最長的內容，否則 Excel 顯示為 ########。
+    /// </summary>
+    private static int Width(ExportColumn column) => Math.Max(column.Name.Length + 3, column switch
+    {
+        { Type: ExportValueType.Timestamp } => 30,
+        { Field: ExportField.BytesSent or ExportField.BytesReceived or ExportField.TimeTaken } => 21,
+        { Type: ExportValueType.Integer } => 12,
+        { Field: ExportField.UriStem } => 50,
+        { Field: ExportField.FileName or ExportField.RefererSite } => 30,
+        _ => 18,
+    });
+
     private async ValueTask OpenSheetAsync(CancellationToken cancellationToken)
     {
         _sheets++;
         _row = 0;
         _sheet = await _archive.CreateEntry($"xl/worksheets/sheet{_sheets}.xml", CompressionLevel.Fastest)
             .OpenAsync(cancellationToken).ConfigureAwait(false);
-        Put($"""{Declaration}<worksheet xmlns="{Main}"><sheetData>""");
+        Put($"""{Declaration}<worksheet xmlns="{Main}"><cols>""");
+        for (var index = 0; index < columns.Count; index++)
+        {
+            Put($"""<col min="{index + 1}" max="{index + 1}" width="{Width(columns[index])}" customWidth="1"/>""");
+        }
+
+        _buffer.Write("</cols><sheetData>"u8);
         var number = StartRow();
         for (var index = 0; index < columns.Count; index++)
         {

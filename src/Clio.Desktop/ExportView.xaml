@@ -1,0 +1,167 @@
+<UserControl x:Class="Clio.Desktop.ExportView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource Page}" KeyboardNavigation.TabNavigation="Cycle">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible" />
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Surface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="18,14" />
+            <Setter Property="Margin" Value="0,0,0,14" />
+        </Style>
+        <Style x:Key="CardTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+        <Style x:Key="Note" TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,8,0,0" />
+        </Style>
+        <!-- 每組只占一個 Tab 停駐點，組內以方向鍵移動。 -->
+        <Style x:Key="FieldGroup" TargetType="ItemsControl">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+            <Setter Property="KeyboardNavigation.DirectionalNavigation" Value="Contained" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value><ItemsPanelTemplate><WrapPanel ItemWidth="212" /></ItemsPanelTemplate></Setter.Value>
+            </Setter>
+            <Setter Property="ItemTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <CheckBox IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding AccessibleName}" Margin="0,5,12,5">
+                            <StackPanel Margin="4,0,0,0">
+                                <TextBlock Text="{Binding Label}" />
+                                <TextBlock Text="{Binding Name}" Style="{StaticResource MutedText}" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+                            </StackPanel>
+                        </CheckBox>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <DockPanel MaxWidth="1040" Margin="20,0,20,16">
+        <DockPanel DockPanel.Dock="Top" Margin="2,14">
+            <Button x:Name="CloseExportButton" DockPanel.Dock="Right" Content="返回" Command="{Binding CloseCommand}" MinWidth="76" ToolTip="Esc" />
+            <TextBlock Text="匯出資料" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </DockPanel>
+        <Grid KeyboardNavigation.TabNavigation="Local">
+            <!-- 選擇。匯出期間只隱藏，結束後保留捲動位置與選取。 -->
+            <DockPanel Visibility="{Binding IsEditing, Converter={StaticResource Visible}}">
+                <!-- 頁尾先排，確保按鈕不被內容擠出。鍵盤順序仍在內容之後。 -->
+                <Border DockPanel.Dock="Bottom" KeyboardNavigation.TabIndex="2" KeyboardNavigation.TabNavigation="Local" Background="{DynamicResource Surface}"
+                        BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="6" Padding="16,10" Margin="0,12,0,0">
+                    <DockPanel>
+                        <Button x:Name="ExportFileButton" DockPanel.Dock="Right" Content="選擇位置並匯出" Command="{Binding ExportCommand}" Style="{StaticResource PrimaryButton}" Margin="12,0,0,0" />
+                        <TextBlock x:Name="MatchText" Text="{Binding MatchText}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+                <ScrollViewer x:Name="ExportScroll" TabIndex="1" KeyboardNavigation.TabNavigation="Local" VerticalScrollBarVisibility="Auto" Focusable="False" Padding="0,0,6,0">
+                    <StackPanel>
+                        <!-- 上次匯出的結果。結束後接住焦點。 -->
+                        <UserControl x:Name="ResultCard" Focusable="True" IsTabStop="True" FocusVisualStyle="{StaticResource FocusRing}" Margin="3,3,3,14" AutomationProperties.Name="{Binding ResultName}"
+                                        Visibility="{Binding HasResult, Converter={StaticResource Visible}}">
+                            <Border Padding="18,14" CornerRadius="6" BorderBrush="{DynamicResource Border}" BorderThickness="1">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource SuccessFill}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Result.Kind}" Value="Error">
+                                                <Setter Property="Background" Value="{DynamicResource ErrorFill}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Result.CanRetry}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource WarningFill}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <DockPanel>
+                                    <Button x:Name="RetryExportButton" DockPanel.Dock="Right" Content="重試" Command="{Binding RetryCommand}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                            Visibility="{Binding Result.CanRetry, Converter={StaticResource Visible}, FallbackValue=Collapsed}" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Result.Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="ResultText" Text="{Binding Result.Message}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                        <ItemsControl x:Name="ResultDetails" ItemsSource="{Binding Result.Details}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" FontFamily="{StaticResource MonoFont}" FontSize="13" Margin="0,4,0,0" /></DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                        </UserControl>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="範圍" Style="{StaticResource CardTitle}" />
+                                <ComboBox x:Name="DatasetBox" ItemsSource="{Binding DatasetOptions}" SelectedIndex="{Binding DatasetIndex}" HorizontalAlignment="Left" MinWidth="180"
+                                          AutomationProperties.Name="要匯出的資料" Margin="0,0,0,4" />
+                                <ItemsControl x:Name="ScopeItems" ItemsSource="{Binding ScopeLines}" Focusable="False" AutomationProperties.Name="匯出範圍" />
+                                <TextBlock x:Name="IssueNote" Text="解析問題只依來源匯出。時段、URL 與狀態條件不適用，不會套用。" TextWrapping="Wrap" Margin="0,6,0,0"
+                                           Visibility="{Binding IsIssues, Converter={StaticResource Visible}}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="格式" Style="{StaticResource CardTitle}" />
+                                <ComboBox x:Name="FormatBox" ItemsSource="{Binding FormatOptions}" SelectedIndex="{Binding FormatIndex}" HorizontalAlignment="Left" MinWidth="180"
+                                          AutomationProperties.Name="檔案格式" AutomationProperties.HelpText="{Binding FormatNote}" />
+                                <TextBlock x:Name="FormatNote" Text="{Binding FormatNote}" Style="{StaticResource Note}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="欄位" Style="{StaticResource CardTitle}" />
+                                <TextBlock Text="鍵盤操作：方向鍵移動，空白鍵勾選。" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <ItemsControl x:Name="BasicFieldItems" ItemsSource="{Binding BasicFields}" Style="{StaticResource FieldGroup}" AutomationProperties.Name="基本欄位" />
+                                <StackPanel Visibility="{Binding HasSourceFields, Converter={StaticResource Visible}}">
+                                    <TextBlock Text="IP 與來源資訊 · 預設不匯出" Style="{StaticResource SectionTitle}" />
+                                    <ItemsControl x:Name="SourceFieldItems" ItemsSource="{Binding SourceFields}" Style="{StaticResource FieldGroup}" AutomationProperties.Name="IP 與來源資訊" />
+                                </StackPanel>
+                                <Border Background="{DynamicResource WarningFill}" CornerRadius="4" Padding="12,8" Margin="0,10,0,0" Visibility="{Binding HasSensitiveFields, Converter={StaticResource Visible}}">
+                                    <TextBlock x:Name="SensitiveText" Text="{Binding SensitiveText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                </Border>
+                                <TextBlock x:Name="NoFieldsText" Text="至少要選取一個欄位才能匯出。" Foreground="{DynamicResource ErrorText}" Margin="0,8,0,0"
+                                           AutomationProperties.LiveSetting="Assertive" Visibility="{Binding HasNoFields, Converter={StaticResource Visible}}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}" Margin="0">
+                            <StackPanel x:Name="PreviewArea">
+                                <TextBlock Text="預覽" Style="{StaticResource CardTitle}" />
+                                <TextBlock x:Name="PreviewText" Text="{Binding PreviewText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                <Button x:Name="RetryPreviewButton" Content="重新查詢" Command="{Binding RetryPreviewCommand}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                        Visibility="{Binding Preview.CanRetry, Converter={StaticResource Visible}}" />
+                                <!-- 欄位隨選取改變，由程式建立。 -->
+                                <ListView x:Name="PreviewList" ItemsSource="{Binding PreviewRows}" PreviewMouseWheel="OnPreviewWheel" Margin="0,8,0,0"
+                                          ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="匯出預覽"
+                                          Visibility="{Binding HasPreviewRows, Converter={StaticResource Visible}}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+
+            <!-- 匯出中與取消中 -->
+            <Border Visibility="{Binding IsBusy, Converter={StaticResource Visible}}" MaxWidth="620" Padding="36,32" VerticalAlignment="Center"
+                    CornerRadius="10" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Border}" BorderThickness="1">
+                <StackPanel>
+                    <!-- 先接住焦點，避免連按 Enter 時直接觸發取消。 -->
+                    <UserControl x:Name="ExportHeading" Focusable="True" IsTabStop="True" FocusVisualStyle="{StaticResource FocusRing}"
+                                    AutomationProperties.Name="{Binding BusyTitle}" AutomationProperties.LiveSetting="Polite">
+                        <TextBlock Text="{Binding BusyTitle}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+                    </UserControl>
+                    <ProgressBar Height="10" Margin="0,18,0,12" Minimum="0" Maximum="{Binding Progress.TotalRows, Mode=OneWay}" Value="{Binding Progress.WrittenRows, Mode=OneWay}"
+                                 Foreground="{DynamicResource Accent}" AutomationProperties.Name="已寫入的資料列" />
+                    <TextBlock Text="{Binding ProgressText}" Style="{StaticResource MutedText}" TextWrapping="Wrap" TextAlignment="Center" />
+                    <Button x:Name="CancelExportButton" Content="取消匯出" Command="{Binding CancelCommand}" HorizontalAlignment="Center" Margin="0,20,0,0" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</UserControl>

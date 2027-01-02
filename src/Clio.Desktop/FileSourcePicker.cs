@@ -1,10 +1,12 @@
+using System.IO;
+using Clio.Application;
 using Clio.Presentation;
 using Microsoft.Win32;
 
 namespace Clio.Desktop;
 
-/// <summary>系統的選檔與選資料夾對話框。不加入 Windows 的最近使用清單。</summary>
-internal sealed class FileSourcePicker : ISourcePicker, IGeoDatabasePicker
+/// <summary>系統的選檔、選資料夾與存檔對話框。不加入 Windows 的最近使用清單。</summary>
+internal sealed class FileSourcePicker : ISourcePicker, IGeoDatabasePicker, IExportPicker
 {
     public Task<IReadOnlyList<string>> PickFilesAsync()
     {
@@ -33,6 +35,23 @@ internal sealed class FileSourcePicker : ISourcePicker, IGeoDatabasePicker
             AddToRecent = false,
         };
         return Task.FromResult(Show(dialog) ? dialog.FileName : null);
+    }
+
+    public Task<ExportTarget?> PickAsync(string suggestedName, ExportFormat format)
+    {
+        var extension = Path.GetExtension(suggestedName);
+        var name = format switch { ExportFormat.Csv => "CSV", ExportFormat.Json => "JSON", _ => "Excel 活頁簿" };
+        var dialog = new SaveFileDialog
+        {
+            Title = "匯出",
+            FileName = suggestedName,
+            DefaultExt = extension,
+            Filter = $"{name} (*{extension})|*{extension}",
+            // 檔案已存在時，由系統對話框請使用者確認取代。
+            OverwritePrompt = true,
+            AddToRecent = false,
+        };
+        return Task.FromResult(Show(dialog) ? new ExportTarget(dialog.FileName, File.Exists(dialog.FileName)) : null);
     }
 
     private static bool Show(CommonDialog dialog) => dialog.ShowDialog(System.Windows.Application.Current.MainWindow) == true;
