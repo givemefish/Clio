@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Clio.Application;
 
 /// <summary>允許匯出的欄位。不在這裡的內容無法選取。</summary>
@@ -141,6 +143,16 @@ public readonly record struct ExportValue
     public long? UtcTicks => Type == ExportValueType.Timestamp ? _number : null;
 
     public bool IsMissing => Type is null;
+
+    /// <summary>
+    /// 各格式與預覽共用的文字。時間為 UTC ISO 8601，固定七位小數，數值不依地區設定。缺值為 <see langword="null"/>。
+    /// </summary>
+    public string? ToText() => Type switch
+    {
+        ExportValueType.Integer => _number.ToString(CultureInfo.InvariantCulture),
+        ExportValueType.Timestamp => new DateTime(_number, DateTimeKind.Utc).ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", CultureInfo.InvariantCulture),
+        _ => Text,
+    };
 
     public static ExportValue Of(string? value) => value is null ? default : new(ExportValueType.Text, value, 0);
 

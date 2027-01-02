@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Globalization;
 using Clio.Application;
 
 namespace Clio.Export;
@@ -12,8 +11,4 @@ internal abstract class RowFormat
     public abstract void Write(IBufferWriter<byte> output, ExportRow row);
 
     public abstract void End(IBufferWriter<byte> output);
-
-    /// <summary>UTC ISO 8601，固定七位小數。</summary>
-    public static string Time(long utcTicks) =>
-        new DateTime(utcTicks, DateTimeKind.Utc).ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", CultureInfo.InvariantCulture);
 }

@@ -42,11 +42,8 @@ internal sealed class JsonFormat : RowFormat
                 case ExportValueType.Integer:
                     writer.WriteNumberValue(value.Integer!.Value);
                     break;
-                case ExportValueType.Timestamp:
-                    writer.WriteStringValue(Time(value.UtcTicks!.Value));
-                    break;
-                case ExportValueType.Text:
-                    writer.WriteStringValue(value.Text);
+                case ExportValueType.Timestamp or ExportValueType.Text:
+                    writer.WriteStringValue(value.ToText());
                     break;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(row));

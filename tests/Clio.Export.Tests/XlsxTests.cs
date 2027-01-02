@@ -67,7 +67,7 @@ public sealed class XlsxTests : ExportFixture
             archive.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal));
         Assert.Equal(("requests", "xl/worksheets/sheet1.xml"), Assert.Single(Sheets(archive)));
         Assert.Equal(
-            ["c", "is", "row", "sheetData", "t", "v", "worksheet"],
+            ["c", "col", "cols", "is", "row", "sheetData", "t", "v", "worksheet"],
             Load(archive, "xl/worksheets/sheet1.xml").Descendants().Select(e => e.Name.LocalName).Distinct().Order(StringComparer.Ordinal));
         Assert.DoesNotContain(
             archive.Entries.Where(e => e.FullName.EndsWith(".rels", StringComparison.Ordinal)).SelectMany(e => Load(archive, e.FullName).Descendants()),
@@ -99,6 +99,24 @@ public sealed class XlsxTests : ExportFixture
                 [new("A6", 'n', "5"), new("C6", 's', " -1\t")],
             ],
             rows);
+    }
+
+    [Fact]
+    public async Task Column_widths_fit_the_longest_number_time_and_header()
+    {
+        var session = await ImportAsync([Row(1, "/", DateTimeOffset.UnixEpoch, XlsxRowWriter.MaxExactInteger)]);
+        var request = Request(ExportScope.Requests(session.Id, SourceScope.All), ExportFormat.Xlsx);
+
+        await ExportAsync(request);
+
+        using var archive = ZipFile.OpenRead(Target);
+        var widths = Load(archive, "xl/worksheets/sheet1.xml").Descendants(Main + "col").Select(c => (int)c.Attribute("width")!).ToList();
+        Assert.Equal(request.Columns.Count, widths.Count);
+        foreach (var (column, width) in request.Columns.Zip(widths))
+        {
+            Assert.True(width > column.Name.Length, column.Name);
+            Assert.True(width > (column.Field switch { ExportField.TimeUtc => 28, ExportField.BytesSent or ExportField.BytesReceived or ExportField.TimeTaken => 19, _ => 0 }), column.Name);
+        }
     }
 
     [Fact]

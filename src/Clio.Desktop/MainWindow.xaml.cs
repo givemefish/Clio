@@ -38,7 +38,7 @@ public partial class MainWindow : Window
         PreparationForm.LayoutUpdated += (_, _) => FitPreparation();
     }
 
-    /// <summary>先取消匯入並清理暫存，完成後才真正關閉。期間視窗維持回應。</summary>
+    /// <summary>先取消匯入與匯出並清理暫存，完成後才真正關閉。期間視窗維持回應。</summary>
     protected override async void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
@@ -66,7 +66,7 @@ public partial class MainWindow : Window
             var directories = await cleanup;
             if (directories.Count > 0)
             {
-                MessageBox.Show(this, "以下暫存資料夾無法刪除，可在關閉 Clio 後手動刪除：\n" + string.Join("\n", directories),
+                MessageBox.Show(this, "以下暫存檔或資料夾無法刪除，可在關閉 Clio 後手動刪除：\n" + string.Join("\n", directories),
                     "Clio", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -90,6 +90,9 @@ public partial class MainWindow : Window
                 break;
             case nameof(ShellViewModel.Notice) when _shell.Notice is not null:
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, () => Announce(NoticeText));
+                break;
+            case nameof(ShellViewModel.IsExportOpen):
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, _shell.IsExportOpen ? ExportPage.FocusContent : ExplorerView.FocusExport);
                 break;
             case nameof(ShellViewModel.BusyTitle):
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, () => Announce(BusyHeading));

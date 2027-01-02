@@ -32,6 +32,7 @@
     <Compile Include="../Clio.Import.Tests/SampleLogs.cs" Link="SampleLogs.cs" />
     <Compile Include="../Clio.Import.Tests/SourceSamples.cs" Link="SourceSamples.cs" />
     <Compile Include="../Clio.GeoIp.Tests/MmdbWriter.cs" Link="MmdbWriter.cs" />
+    <Compile Include="../Clio.Import.Tests/GatedExport.cs" Link="GatedExport.cs" />
     <Compile Include="../Clio.Import.Tests/GatedQueries.cs" Link="GatedQueries.cs" />
     <Compile Include="../Clio.Application.Tests/SampleT.cs" Link="SampleT.cs" />
   </ItemGroup>

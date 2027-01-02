@@ -37,14 +37,8 @@ internal sealed class CsvFormat : RowFormat
     {
     }
 
-    private static string Text(ExportValue value) => value.Type switch
-    {
-        null => "",
-        ExportValueType.Integer => value.Integer!.Value.ToString(CultureInfo.InvariantCulture),
-        ExportValueType.Timestamp => Time(value.UtcTicks!.Value),
-        ExportValueType.Text => Escape(value.Text!),
-        _ => throw new ArgumentOutOfRangeException(nameof(value)),
-    };
+    private static string Text(ExportValue value) =>
+        value.Text is { } text ? Escape(text) : value.ToText() ?? "";
 
     private static string Escape(string text)
     {

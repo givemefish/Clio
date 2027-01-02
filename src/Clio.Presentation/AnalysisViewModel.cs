@@ -198,6 +198,19 @@ public sealed class AnalysisViewModel : ObservableObject
 
     public string StatusTag => HasStatus ? $"狀態：{StatusName}" : "";
 
+    /// <summary>已套用的條件，沒有限制的項目也列出。</summary>
+    internal IReadOnlyList<FieldLine> ScopeLines =>
+    [
+        new("時段", PeriodText),
+        new("URL", _uri switch
+        {
+            UriFilter.ExactUri exact => exact.Value,
+            UriFilter.MissingUri => DisplayText.NotRecorded,
+            _ => "不限",
+        }),
+        new("狀態", StatusName),
+    ];
+
     public RelayCommand ApplyCommand { get; }
 
     /// <summary>清除 URL、狀態與時段。保留來源與時區。</summary>

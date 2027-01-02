@@ -96,6 +96,9 @@ public partial class ExplorerView : UserControl
         }
     }
 
+    /// <summary>關閉匯出畫面後回到入口。</summary>
+    public void FocusExport() => ExportButton.Focus();
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (e.Key == Key.Escape && _model is not null)
