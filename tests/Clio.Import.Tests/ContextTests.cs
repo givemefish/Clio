@@ -139,8 +139,10 @@ public sealed class ContextTests : ImportFixture
             }
 
             Assert.DoesNotContain(Secret, $"{detail} {detail.Context}");
-            Assert.Equal((DerivedState.NotDerived, DerivedState.NotDerived), (detail.Context.Device.State, detail.Context.Referer.State));
+            Assert.Equal(DerivedState.Unknown, detail.Context.Device.State);
         }
+
+        Assert.Equal(["https://example.test", null], (await DetailsAsync(session)).Select(d => d.Context.Referer.Site));
 
         // 交給儲存層的全部內容。
         var written = string.Join('\n', Hooked.Rows.Select(r => $"{r} {string.Join('|', r.Fields)}").Concat(Hooked.Issues.Select(i => $"{i}")));
