@@ -38,7 +38,17 @@ internal static class Sql
             time_taken_ms BIGINT,
             client_ip VARCHAR,
             field_names VARCHAR[] NOT NULL,
-            field_values VARCHAR[] NOT NULL
+            field_values VARCHAR[] NOT NULL,
+            peer_ip VARCHAR,
+            source_ip VARCHAR,
+            origin_evidence INTEGER NOT NULL,
+            origin_unknown_reason INTEGER,
+            device_state INTEGER NOT NULL,
+            browser VARCHAR,
+            operating_system VARCHAR,
+            device_kind INTEGER,
+            referer_state INTEGER NOT NULL,
+            referer_site VARCHAR
         );
         CREATE TABLE issues (
             source_id INTEGER NOT NULL,
@@ -83,7 +93,9 @@ internal static class Sql
 
     public const string SelectRequest = """
         SELECT source_id, line_number, time_utc_ticks, method, uri_stem, status, time_taken_ms,
-               sub_status, win32_status, client_ip, bytes_sent, bytes_received, field_names, field_values
+               sub_status, win32_status, client_ip, bytes_sent, bytes_received, field_names, field_values,
+               peer_ip, source_ip, origin_evidence, origin_unknown_reason,
+               device_state, browser, operating_system, device_kind, referer_state, referer_site
         FROM requests
         WHERE source_id = $source AND line_number = $line
         """;

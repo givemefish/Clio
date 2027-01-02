@@ -148,6 +148,7 @@ internal sealed class SessionWriter(StorageSession session, IReadOnlyList<LogSou
     private void Append(DuckDBAppender appender, RequestDetail request)
     {
         var summary = request.Summary;
+        var context = request.Context;
         appender.CreateRow()
             .AppendValue(summary.Key.SourceId)
             .AppendValue(_sources[summary.Key.SourceId].Order)
@@ -164,6 +165,16 @@ internal sealed class SessionWriter(StorageSession session, IReadOnlyList<LogSou
             .AppendValue(request.ClientIp)
             .AppendValue(request.Fields.Select(f => f.Name).ToList())
             .AppendValue(request.Fields.Select(f => f.Value).ToList())
+            .AppendValue(context.Origin.Peer)
+            .AppendValue(context.Origin.Source)
+            .AppendValue((int)context.Origin.Evidence)
+            .AppendValue((int?)context.Origin.UnknownReason)
+            .AppendValue((int)context.Device.State)
+            .AppendValue(context.Device.Browser)
+            .AppendValue(context.Device.OperatingSystem)
+            .AppendValue((int?)context.Device.Kind)
+            .AppendValue((int)context.Referer.State)
+            .AppendValue(context.Referer.Site)
             .EndRow();
     }
 

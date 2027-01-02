@@ -89,7 +89,11 @@ public sealed record RequestDetail(
     string? ClientIp,
     long? BytesSent,
     long? BytesReceived,
-    IReadOnlyList<RawField> Fields);
+    IReadOnlyList<RawField> Fields)
+{
+    /// <summary>匯入時衍生的來源資訊。</summary>
+    public RequestContext Context { get; init; } = RequestContext.None;
+}
 
 /// <summary>解析問題的類別，與 Task 001 的錯誤類別一一對應。</summary>
 public enum IssueKind

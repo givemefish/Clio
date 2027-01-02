@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using Clio.Application;
 using DuckDB.NET.Data;
 
@@ -188,7 +189,37 @@ public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, IL
         reader.GetNullableInt64(10),
         reader.GetNullableInt64(11),
         [.. reader.GetFieldValue<List<string>>(12).Zip(
-            reader.GetFieldValue<List<string?>>(13), (name, value) => new RawField(name, value))]);
+            reader.GetFieldValue<List<string?>>(13), (name, value) => new RawField(name, value))])
+    {
+        Context = new(ReadOrigin(reader))
+        {
+            Device = (DerivedState)reader.GetInt32(18) switch
+            {
+                DerivedState.NotDerived => DeviceInfo.NotDerived,
+                DerivedState.Missing => DeviceInfo.Missing,
+                DerivedState.Unknown => DeviceInfo.Unknown,
+                _ => DeviceInfo.Known(reader.GetNullableString(19), reader.GetNullableString(20), (DeviceKind?)reader.GetNullableInt32(21)),
+            },
+            Referer = (DerivedState)reader.GetInt32(22) switch
+            {
+                DerivedState.NotDerived => RefererInfo.NotDerived,
+                DerivedState.Missing => RefererInfo.Missing,
+                DerivedState.Unknown => RefererInfo.Unknown,
+                _ => RefererInfo.Known(reader.GetString(23)),
+            },
+        },
+    };
+
+    private static ClientOrigin ReadOrigin(DuckDBDataReader reader)
+    {
+        var peer = reader.IsDBNull(14) ? null : IPAddress.Parse(reader.GetString(14));
+        return (OriginEvidence)reader.GetInt32(16) switch
+        {
+            OriginEvidence.DirectPeer => ClientOrigin.Direct(peer!),
+            OriginEvidence.ForwardedChain => ClientOrigin.Forwarded(peer!, IPAddress.Parse(reader.GetString(15))),
+            _ => ClientOrigin.Unknown(peer, (OriginUnknownReason)reader.GetInt32(17)),
+        };
+    }
 
     private static IssueSummary ReadIssue(DuckDBDataReader reader, SessionId session) => new(
         new(session, reader.GetInt32(0), reader.GetInt64(1)),

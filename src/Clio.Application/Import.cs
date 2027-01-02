@@ -8,7 +8,11 @@ public sealed record SourceSummary(
     int SourceId, string DisplayName, SourceAttribution Attribution, long RequestCount, long IssueCount);
 
 /// <summary>已發布的匯入結果，來源依匯入順序排列。</summary>
-public sealed record SessionSummary(SessionId Id, IReadOnlyList<SourceSummary> Sources);
+public sealed record SessionSummary(SessionId Id, IReadOnlyList<SourceSummary> Sources)
+{
+    /// <summary>這次匯入採用的可信代理設定。與目前設定不同時，需重新匯入才會套用新設定。</summary>
+    public ProxySettings ProxySettings { get; init; } = ProxySettings.Empty;
+}
 
 /// <summary>把資料夾對應到固定歸屬的本機規則。</summary>
 /// <param name="Folder"><see cref="LogSource.Folder"/>，比對時不分大小寫。</param>
@@ -50,6 +54,9 @@ public sealed record ImportRequest(IReadOnlyList<LogSource> Sources, IReadOnlyLi
 
     /// <summary>準備來源時採用的規則。匯入沿用同一份，核對預覽範圍之外的內容。</summary>
     public SourceRules Rules { get; init; } = SourceRules.Empty;
+
+    /// <summary>可信代理設定的快照。匯入期間固定，之後的變更只影響下一次匯入。</summary>
+    public ProxySettings ProxySettings { get; init; } = ProxySettings.Empty;
 }
 
 /// <summary>匯入進度。筆數為目前累計，進度按已完成的檔案數計算。</summary>

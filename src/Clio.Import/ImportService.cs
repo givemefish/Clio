@@ -44,7 +44,7 @@ public sealed class ImportService(ISessionStore store, ISourceRuleStore rules, I
             await using (writer.ConfigureAwait(false))
             {
                 await ReadAsync(request, writer, attributions, progress, cancellationToken).ConfigureAwait(false);
-                session = await writer.CompleteAsync(attributions, cancellationToken).ConfigureAwait(false);
+                session = (await writer.CompleteAsync(attributions, cancellationToken).ConfigureAwait(false)) with { ProxySettings = request.ProxySettings };
             }
 
             // 發布前最後一次檢查。之後才收到的取消不生效。
@@ -98,7 +98,7 @@ public sealed class ImportService(ISessionStore store, ISourceRuleStore rules, I
             name = source.DisplayName;
             ReportIfDue();
             var seen = new SourceObserver(request.Rules);
-            var mapper = new RowMapper(writer.Id, source.Id);
+            var mapper = new RowMapper(writer.Id, source.Id, request.ProxySettings);
             var results = _parser.ParseFileAsync(source.FullPath, cancellationToken).GetAsyncEnumerator(cancellationToken);
             await using (results.ConfigureAwait(false))
             {
