@@ -89,6 +89,9 @@ public enum ExportFailureReason
 
     /// <summary>無法讀取工作階段。</summary>
     QueryFailure,
+
+    /// <summary>文字超過 XLSX 單一儲存格的長度上限。CSV 與 JSON 沒有這項限制。</summary>
+    CellTooLong,
 }
 
 /// <summary>匯出結果。只有 <see cref="Completed"/> 會改變目的檔。</summary>

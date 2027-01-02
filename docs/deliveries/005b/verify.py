@@ -1,7 +1,10 @@
-"""以 Python 標準函式庫讀回 measure.cs 的輸出，逐列核對位置與全部欄位。用法：verify.py <筆數> <檔案>"""
+"""以 Python 標準函式庫讀回 measure.cs 的輸出，逐列核對位置、型別與全部欄位。用法：verify.py <筆數> <檔案>"""
 import csv
 import json
+import re
 import sys
+import xml.etree.ElementTree as ET
+import zipfile
 from datetime import datetime, timedelta
 
 total, path = int(sys.argv[1]), sys.argv[2]
@@ -20,8 +23,51 @@ def expected(n):
             "direct_peer", None, "known", "Chrome", "Windows", "desktop", "not_derived", None]
 
 
+MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+
+
+def xlsx_rows():
+    """逐張工作表串流讀取。數值儲存格轉為 int，文字維持 str，沒有儲存格為 None。"""
+    escaped = re.compile("_x([0-9A-Fa-f]{4})_")
+    with zipfile.ZipFile(path) as package:
+        assert package.testzip() is None
+        sheets = sorted((n for n in package.namelist() if "/worksheets/" in n), key=lambda n: int(re.search(r"(\d+)\.xml", n)[1]))
+        assert len(sheets) == max(1, -(-total // 1048575)), sheets
+        for sheet in sheets:
+            header = True
+            with package.open(sheet) as file:
+                events = ET.iterparse(file, events=("start", "end"))
+                data = None
+                for event, element in events:
+                    if event == "start":
+                        data = element if element.tag == MAIN + "sheetData" else data
+                        continue
+                    if element.tag != MAIN + "row":
+                        continue
+                    row = [None] * len(NAMES)
+                    for cell in element:
+                        reference = cell.get("r")
+                        letters = reference.rstrip("0123456789")
+                        assert reference[len(letters):] == element.get("r")
+                        column = 0
+                        for letter in letters:
+                            column = column * 26 + ord(letter) - 64
+                        if cell.get("t") == "inlineStr":
+                            row[column - 1] = escaped.sub(lambda m: chr(int(m[1], 16)), cell[0][0].text or "")
+                        else:
+                            row[column - 1] = int(cell[0].text)
+                    data.clear()
+                    if header:
+                        assert row == NAMES
+                        header = False
+                    else:
+                        yield row
+
+
 def rows():
-    if path.endswith(".csv"):
+    if path.endswith(".xlsx"):
+        yield from xlsx_rows()
+    elif path.endswith(".csv"):
         with open(path, encoding="utf-8-sig", newline="") as file:
             reader = csv.reader(file)
             assert next(reader) == NAMES
