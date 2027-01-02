@@ -131,6 +131,9 @@ public sealed class LifecycleTests : StoreFixture
         await Task.Delay(100);
         Assert.False(release.IsCompleted);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Store.GetRequestDetailAsync(key, default));
+        Assert.True(ExportRequest.TryCreate(
+            ExportScope.Requests(first.Id, SourceScope.All), [ExportField.LineNumber], ExportFormat.Csv, out var export, out _));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Store.GetPreviewAsync(export, 1, default));
         proceed.Set();
 
         Assert.True(await running);

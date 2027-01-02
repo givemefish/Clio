@@ -100,6 +100,8 @@ internal static class Sql
         WHERE source_id = $source AND line_number = $line
         """;
 
+    private const string RequestOrder = "ORDER BY time_utc_ticks ASC NULLS LAST, source_order ASC, line_number ASC";
+
     /// <param name="sourceCount">要過濾的來源數，參數為 $s0、$s1…。0 代表不過濾。</param>
     public static string SelectRequestPage(int sourceCount) => RequestPage(Filter(sourceCount));
 
@@ -108,7 +110,20 @@ internal static class Sql
         SELECT source_id, line_number, time_utc_ticks, method, uri_stem, status, time_taken_ms
         FROM requests
         {where}
-        ORDER BY time_utc_ticks ASC NULLS LAST, source_order ASC, line_number ASC
+        {RequestOrder}
+        LIMIT $limit OFFSET $offset
+        """;
+
+    /// <summary>匯出所需的結構化欄位。不含原始欄位與原始 c-ip，排序和 <see cref="RequestPage"/> 相同。</summary>
+    /// <param name="where">完整的 WHERE 子句，空字串代表不過濾。</param>
+    public static string ExportPage(string where) => $"""
+        SELECT source_id, line_number, time_utc_ticks, method, uri_stem, status, time_taken_ms,
+               sub_status, win32_status, bytes_sent, bytes_received,
+               peer_ip, source_ip, origin_evidence, origin_unknown_reason,
+               device_state, browser, operating_system, device_kind, referer_state, referer_site
+        FROM requests
+        {where}
+        {RequestOrder}
         LIMIT $limit OFFSET $offset
         """;
 

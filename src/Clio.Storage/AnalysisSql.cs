@@ -164,5 +164,8 @@ internal sealed class AnalysisSql
     /// <summary>欄位與排序和 <see cref="Sql.SelectRequestPage"/> 相同。</summary>
     public string MatchPage => Sql.RequestPage(MatchWhere);
 
+    /// <summary>範圍與 <see cref="MatchPage"/> 相同，欄位供匯出使用。</summary>
+    public string ExportPage => Sql.ExportPage(MatchWhere);
+
     private string MatchWhere => $"{(_where.Length == 0 ? "WHERE" : $"{_where} AND")} {_isMatch}";
 }
