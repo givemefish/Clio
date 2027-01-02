@@ -3,6 +3,7 @@
     <Project Path="src/Clio.Application/Clio.Application.csproj" />
     <Project Path="src/Clio.Demo/Clio.Demo.csproj" />
     <Project Path="src/Clio.Desktop/Clio.Desktop.csproj" />
+    <Project Path="src/Clio.Export/Clio.Export.csproj" />
     <Project Path="src/Clio.GeoIp/Clio.GeoIp.csproj" />
     <Project Path="src/Clio.Import/Clio.Import.csproj" />
     <Project Path="src/Clio.Presentation/Clio.Presentation.csproj" />
@@ -12,6 +13,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Clio.Application.Tests/Clio.Application.Tests.csproj" />
     <Project Path="tests/Clio.Desktop.Tests/Clio.Desktop.Tests.csproj" />
+    <Project Path="tests/Clio.Export.Tests/Clio.Export.Tests.csproj" />
     <Project Path="tests/Clio.GeoIp.Tests/Clio.GeoIp.Tests.csproj" />
     <Project Path="tests/Clio.Import.Tests/Clio.Import.Tests.csproj" />
     <Project Path="tests/Clio.Presentation.Tests/Clio.Presentation.Tests.csproj" />

@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../Clio.Application/Clio.Application.csproj" />
     <InternalsVisibleTo Include="Clio.Storage.Tests" />
+    <InternalsVisibleTo Include="Clio.Export.Tests" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="../Clio.Application/Clio.Application.csproj" />
+    <InternalsVisibleTo Include="Clio.Export.Tests" />
+  </ItemGroup>
+
+</Project>

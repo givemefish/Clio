@@ -124,6 +124,12 @@ public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, IL
         return new(issues.TotalCount, Array.AsReadOnly([.. issues.Items.Select(projection.Project)]));
     }
 
+    public IAsyncEnumerable<IReadOnlyList<ExportRow>> ReadAsync(ExportRequest request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new ExportReader(Require(request.Scope.Session), request).ReadAsync(ExportReader.BatchSize, cancellationToken);
+    }
+
     /// <summary>供測試直接檢查資料表。</summary>
     internal StorageSession? Find(SessionId id)
     {
@@ -212,7 +218,7 @@ public sealed class DuckDbSessionStore(string rootDirectory) : ISessionStore, IL
         Context = reader.ReadContext(14),
     };
 
-    private static IssueSummary ReadIssue(DuckDBDataReader reader, SessionId session) => new(
+    internal static IssueSummary ReadIssue(DuckDBDataReader reader, SessionId session) => new(
         new(session, reader.GetInt32(0), reader.GetInt64(1)),
         (IssueKind)reader.GetInt32(2),
         reader.GetNullableString(3));

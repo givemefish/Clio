@@ -117,14 +117,45 @@ internal static class Sql
     /// <summary>匯出所需的結構化欄位。不含原始欄位與原始 c-ip，排序和 <see cref="RequestPage"/> 相同。</summary>
     /// <param name="where">完整的 WHERE 子句，空字串代表不過濾。</param>
     public static string ExportPage(string where) => $"""
-        SELECT source_id, line_number, time_utc_ticks, method, uri_stem, status, time_taken_ms,
-               sub_status, win32_status, bytes_sent, bytes_received,
-               peer_ip, source_ip, origin_evidence, origin_unknown_reason,
-               device_state, browser, operating_system, device_kind, referer_state, referer_site
+        SELECT {ExportColumns}
         FROM requests
         {where}
         {RequestOrder}
         LIMIT $limit OFFSET $offset
+        """;
+
+    /// <summary>
+    /// 從上一批的最後一列之後接續，不使用 OFFSET，因此每批只保留 $limit 列。最後一欄為 source_order。
+    /// 缺時的請求排在最後，另以 <paramref name="isTimed"/> 為 <see langword="false"/> 的查詢讀取。
+    /// </summary>
+    /// <param name="where">完整的 WHERE 子句，不可為空。</param>
+    /// <param name="isTimed">只取有時間或缺時的請求。</param>
+    /// <param name="isContinued">參數含上一列的 $after_order、$after_line，有時間時另含 $after_ticks。</param>
+    public static string ExportRequestBatch(string where, bool isTimed, bool isContinued) => $"""
+        SELECT {ExportColumns}, source_order
+        FROM requests
+        {where} AND time_utc_ticks IS {(isTimed ? "NOT NULL" : "NULL")}
+        {(!isContinued ? "" : isTimed ? $"AND time_utc_ticks >= $after_ticks AND (time_utc_ticks > $after_ticks OR {AfterPosition})" : $"AND {AfterPosition}")}
+        {RequestOrder}
+        LIMIT $limit
+        """;
+
+    /// <inheritdoc cref="ExportRequestBatch"/>
+    public static string ExportIssueBatch(string where, bool isContinued) => $"""
+        SELECT source_id, line_number, kind, field_name, source_order
+        FROM issues
+        {where} {(isContinued ? $"AND {AfterPosition}" : "")}
+        ORDER BY source_order ASC, line_number ASC
+        LIMIT $limit
+        """;
+
+    private const string AfterPosition = "(source_order > $after_order OR (source_order = $after_order AND line_number > $after_line))";
+
+    private const string ExportColumns = """
+        source_id, line_number, time_utc_ticks, method, uri_stem, status, time_taken_ms,
+        sub_status, win32_status, bytes_sent, bytes_received,
+        peer_ip, source_ip, origin_evidence, origin_unknown_reason,
+        device_state, browser, operating_system, device_kind, referer_state, referer_site
         """;
 
     /// <inheritdoc cref="SelectRequestPage"/>
