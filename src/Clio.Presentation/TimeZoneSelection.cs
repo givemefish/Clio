@@ -32,6 +32,8 @@ public sealed class TimeZoneSelection : ObservableObject
 
     internal event Action? Changed;
 
+    internal bool IsUtc => _isUtc;
+
     internal TimeZoneInfo Zone => _isUtc ? TimeZoneInfo.Utc : _local;
 
     /// <summary>有夏令時間的時區沒有單一時差，只在明細逐筆顯示。</summary>

@@ -115,8 +115,10 @@ internal sealed class TestWindow : IDisposable
     }
 
     public T Find<T>(string name) where T : FrameworkElement =>
-        (T)(Window.FindName(name) ?? ((ExplorerView)Window.FindName("ExplorerView")).FindName(name)
+        (T)(Window.FindName(name) ?? Explorer.FindName(name) ?? ((AnalysisView)Explorer.FindName("AnalysisPage")).FindName(name)
             ?? throw new InvalidOperationException(name));
+
+    private ExplorerView Explorer => (ExplorerView)Window.FindName("ExplorerView");
 
     public async Task Import(DemoScenario scenario)
     {
@@ -192,9 +194,42 @@ internal sealed class TestWindow : IDisposable
         await Idle();
     }
 
+    /// <summary>以系統滑鼠在元件內拖曳。<paramref name="beforeRelease"/> 在放開前執行。</summary>
+    public async Task Drag(FrameworkElement element, Point from, Point to, Func<Task>? beforeRelease = null)
+    {
+        await EnsureForeground();
+        var (start, end) = (element.PointToScreen(from), element.PointToScreen(to));
+        Native.Move((int)start.X, (int)start.Y);
+        await Task.Delay(60);
+        Native.Button(down: true);
+        try
+        {
+            for (var i = 1; i <= 4; i++)
+            {
+                await Task.Delay(40);
+                Native.Move((int)(start.X + (end.X - start.X) * i / 4), (int)(start.Y + (end.Y - start.Y) * i / 4));
+            }
+
+            await Task.Delay(60);
+            await Idle();
+            if (beforeRelease is not null)
+            {
+                await beforeRelease();
+            }
+        }
+        finally
+        {
+            Native.Button(down: false);
+        }
+
+        await Task.Delay(60);
+        await Idle();
+    }
+
     public static string Focused => Keyboard.FocusedElement switch
     {
         ListViewItem { DataContext: RowViewModel row } => $"{row.Source}:{row.Line}",
+        ListViewItem { DataContext: TrendBucketRow bucket } => $"Bucket:{bucket.Index}",
         TreeViewItem { DataContext: SourceNode node } => $"Tree:{node.Name}",
         TextBox box => System.Windows.Automation.AutomationProperties.GetName(box),
         TabItem tab => tab.IsSelected ? "SelectedTab" : "Tab",
@@ -256,6 +291,10 @@ internal static class Native
         mouse_event(0x0002, 0, 0, 0, 0);
         mouse_event(0x0004, 0, 0, 0, 0);
     }
+
+    public static void Move(int x, int y) => SetCursorPos(x, y);
+
+    public static void Button(bool down) => mouse_event(down ? 0x0002u : 0x0004u, 0, 0, 0, 0);
 
     public static void Key(int virtualKey, bool down)
     {

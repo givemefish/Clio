@@ -39,11 +39,11 @@ public sealed partial class RealImportTests : IDisposable
         Write("B.log", "404 /orphan 1 t-0", "#Fields: cs-uri-stem sc-status time-taken", "/cart 500 bad", "/cart 500 12"),
     ];
 
-    private TestWindow Open(double width = 1360, double height = 820) => new(width, height, picker =>
+    private TestWindow Open(double width = 1360, double height = 820, Func<IAnalysisQueryService, IAnalysisQueryService>? analysis = null) => new(width, height, picker =>
     {
         var rules = new JsonSourceRuleStore(Path.Combine(_root, "rules.json"));
         var store = new DuckDbSessionStore(Sessions);
-        return new(picker, new SourcePreparer(rules), new ImportService(store, rules), store, TimeZoneInfo.Utc, store, rules);
+        return new(picker, new SourcePreparer(rules), new ImportService(store, rules), store, TimeZoneInfo.Utc, store, rules, analysis?.Invoke(store) ?? store);
     });
 
     private static async Task Until(Func<bool> condition)
