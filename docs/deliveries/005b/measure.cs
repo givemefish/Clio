@@ -1,5 +1,5 @@
-// 005B 的耗時與記憶體量測，不屬於自動測試。
-// 執行：dotnet run -c Release docs/deliveries/005b/measure.cs -- <筆數> <輸出資料夾>，再以 verify.py 逐列對帳。
+// 005B 與 005C 的耗時與記憶體量測，不屬於自動測試。
+// 執行：dotnet run -c Release docs/deliveries/005b/measure.cs -- <筆數> <輸出資料夾> [格式，預設 csv json xlsx]，再以 verify.py 逐列對帳。
 #:project ../../../src/Clio.Storage/Clio.Storage.csproj
 #:project ../../../src/Clio.Export/Clio.Export.csproj
 #:property PublishAot=false
@@ -10,9 +10,9 @@ using Clio.Application;
 using Clio.Export;
 using Clio.Storage;
 
-if (args.Length != 2 || !int.TryParse(args[0], out var total) || total < 8)
+if (args.Length < 2 || !int.TryParse(args[0], out var total) || total < 8)
 {
-    Console.Error.WriteLine("用法：<筆數，至少 8> <輸出資料夾>");
+    Console.Error.WriteLine("用法：<筆數，至少 8> <輸出資料夾> [csv|json|xlsx]...");
     return 1;
 }
 
@@ -39,7 +39,8 @@ await using (var store = new DuckDbSessionStore(root))
     }
 
     var scope = ExportScope.Requests(session.Id, SourceScope.All);
-    foreach (var format in new[] { ExportFormat.Csv, ExportFormat.Json })
+    var formats = args.Length > 2 ? args[2..].Select(a => Enum.Parse<ExportFormat>(a, ignoreCase: true)) : Enum.GetValues<ExportFormat>();
+    foreach (var format in formats)
     {
         ExportRequest.TryCreate(scope, scope.AvailableColumns.Select(c => c.Field), format, out var request, out _);
         var path = Path.Combine(output, $"{total}.{format.ToString().ToLowerInvariant()}");

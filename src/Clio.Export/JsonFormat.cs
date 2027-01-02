@@ -7,7 +7,7 @@ using Clio.Application;
 namespace Clio.Export;
 
 /// <summary>UTF-8 陣列，每列一個物件並各占一行。沒有 BOM，缺值一律寫出 <c>null</c>。</summary>
-internal sealed class JsonFormat : RowFormat, IDisposable
+internal sealed class JsonFormat : RowFormat
 {
     // 保留中文等文字的可讀性，HTML 相關字元仍會跳脫。
     private static readonly JsonWriterOptions Options = new() { Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) };
@@ -58,6 +58,4 @@ internal sealed class JsonFormat : RowFormat, IDisposable
     }
 
     public override void End(IBufferWriter<byte> output) => output.Write(_hasRows ? "\n]\n"u8 : "]\n"u8);
-
-    public void Dispose() => _writer?.Dispose();
 }

@@ -11,52 +11,8 @@ using Microsoft.VisualBasic.FileIO;
 namespace Clio.Export.Tests;
 
 /// <summary>005B B2、B3。資料經 DuckDB 匯出，再以不屬於產品的讀取器讀回。</summary>
-public sealed class ExportServiceTests : StoreFixture
+public sealed class ExportServiceTests : ExportFixture
 {
-    private const string Original = "原有內容";
-
-    private readonly string _output = Directory.CreateTempSubdirectory("clio 匯出's ").FullName;
-
-    private string Target => Path.Combine(_output, "out.dat");
-
-    public override async Task DisposeAsync()
-    {
-        await base.DisposeAsync();
-        Directory.Delete(_output, recursive: true);
-    }
-
-    private static ExportRequest Request(ExportScope scope, ExportFormat format, params ExportField[] fields)
-    {
-        Assert.True(ExportRequest.TryCreate(
-            scope, fields.Length > 0 ? fields : scope.AvailableColumns.Select(c => c.Field), format, out var request, out _));
-        return request;
-    }
-
-    private ExportDestination To(string path, bool canOverwrite = false, params string[] locked)
-    {
-        Assert.True(ExportDestination.TryCreate(path, canOverwrite, [Root, .. locked], out var destination, out _));
-        return destination;
-    }
-
-    private Task<ExportOutcome> ExportAsync(
-        ExportRequest request, ExportDestination? destination = null, Action<ExportProgress>? progress = null,
-        ExportFiles? files = null, CancellationToken cancellationToken = default) =>
-        new ExportService(Store, files ?? new()).ExportAsync(
-            request, destination ?? To(Target), new ActionProgress(progress ?? (_ => { })), cancellationToken);
-
-    /// <summary>原檔沒有改變，也沒有遺留暫存檔。</summary>
-    private void AssertUntouched()
-    {
-        Assert.Equal(Original, File.ReadAllText(Target));
-        Assert.Equal([Target], Directory.GetFiles(_output));
-    }
-
-    private static RequestDetail Row(long line, string? uri, DateTimeOffset? time = null, long? sent = null) =>
-        new(new(new(default, 1, line), time, null, uri, null, null), null, null, null, sent, null, []);
-
-    private Task<SessionSummary> ImportAsync(IEnumerable<RequestDetail> rows, params IssueSummary[] issues) =>
-        ImportAsync([SampleData.File(1, "a,b.log", SourceAttribution.Unknown, [.. rows], issues)]);
-
     /// <summary>.NET 內建、與產品無關的 CSV 讀取器。</summary>
     private static List<string[]> ReadCsv(string path)
     {
@@ -92,7 +48,7 @@ public sealed class ExportServiceTests : StoreFixture
                     + "\"a,b.log\",,,\r\n"),
             ],
             await File.ReadAllBytesAsync(Target));
-        Assert.Equal([Target], Directory.GetFiles(_output));
+        Assert.Equal([Target], Directory.GetFiles(Output));
     }
 
     [Theory]
@@ -328,7 +284,7 @@ public sealed class ExportServiceTests : StoreFixture
 
         Assert.Equal(new ExportOutcome.Completed(1), await ExportAsync(request, To(Target, canOverwrite: true)));
         Assert.Equal("uri_stem\r\n/\r\n", await File.ReadAllTextAsync(Target));
-        Assert.Equal([Target], Directory.GetFiles(_output));
+        Assert.Equal([Target], Directory.GetFiles(Output));
     }
 
     [Fact]
@@ -344,11 +300,15 @@ public sealed class ExportServiceTests : StoreFixture
     }
 
     [Theory]
-    [InlineData("before")]
-    [InlineData("first")]
-    [InlineData("last")]
-    [InlineData("release")]
-    public async Task B3_cancellation_keeps_the_original(string when)
+    [InlineData("before", ExportFormat.Json)]
+    [InlineData("first", ExportFormat.Json)]
+    [InlineData("last", ExportFormat.Json)]
+    [InlineData("release", ExportFormat.Json)]
+    [InlineData("before", ExportFormat.Xlsx)]
+    [InlineData("first", ExportFormat.Xlsx)]
+    [InlineData("last", ExportFormat.Xlsx)]
+    [InlineData("release", ExportFormat.Xlsx)]
+    public async Task B3_cancellation_keeps_the_original(string when, ExportFormat format)
     {
         var session = await ImportAsync(Enumerable.Range(1, 20_001).Select(n => Row(n, "/")));
         await File.WriteAllTextAsync(Target, Original);
@@ -359,7 +319,7 @@ public sealed class ExportServiceTests : StoreFixture
         }
 
         var outcome = await ExportAsync(
-            Request(ExportScope.Requests(session.Id, SourceScope.All), ExportFormat.Json), To(Target, canOverwrite: true),
+            Request(ExportScope.Requests(session.Id, SourceScope.All), format), To(Target, canOverwrite: true),
             progress =>
             {
                 if (progress.WrittenRows == (when == "last" ? progress.TotalRows : 10_000))
@@ -388,23 +348,26 @@ public sealed class ExportServiceTests : StoreFixture
 
         Assert.Equal(
             new ExportOutcome.Canceled(), await ExportAsync(Request(ExportScope.Requests(session.Id, SourceScope.All), ExportFormat.Csv)));
-        Assert.Empty(Directory.GetFiles(_output));
+        Assert.Empty(Directory.GetFiles(Output));
     }
 
-    [Fact]
-    public async Task B3_full_disk_keeps_the_original_and_reports_leftovers()
+    [Theory]
+    [InlineData(ExportFormat.Csv, 100_000)]
+    [InlineData(ExportFormat.Xlsx, 20_000)]
+    [InlineData(ExportFormat.Xlsx, 0)]
+    public async Task B3_full_disk_keeps_the_original_and_reports_leftovers(ExportFormat format, int capacity)
     {
         var session = await ImportAsync(Enumerable.Range(1, 5000).Select(n => Row(n, $"/SECRET/{n}")));
-        var request = Request(ExportScope.Requests(session.Id, SourceScope.All), ExportFormat.Csv);
+        var request = Request(ExportScope.Requests(session.Id, SourceScope.All), format);
         await File.WriteAllTextAsync(Target, Original);
 
-        var outcome = await ExportAsync(request, To(Target, canOverwrite: true), files: new FaultyFiles { Capacity = 100_000 });
+        var outcome = await ExportAsync(request, To(Target, canOverwrite: true), files: new FaultyFiles { Capacity = capacity });
         Assert.Equal(new ExportOutcome.Failed(ExportFailureReason.DiskFull), outcome);
         AssertUntouched();
 
-        var stuck = new FaultyFiles { Capacity = 100_000, CanDelete = false };
+        var stuck = new FaultyFiles { Capacity = capacity, CanDelete = false };
         outcome = await ExportAsync(request, To(Target, canOverwrite: true), files: stuck);
-        var leftover = Assert.Single(Directory.GetFiles(_output), f => f != Target);
+        var leftover = Assert.Single(Directory.GetFiles(Output), f => f != Target);
         Assert.Equal(new ExportOutcome.Failed(ExportFailureReason.DiskFull) { LeftoverPath = leftover }, outcome);
         Assert.Equal(Original, await File.ReadAllTextAsync(Target));
     }
@@ -437,7 +400,7 @@ public sealed class ExportServiceTests : StoreFixture
         await Assert.ThrowsAsync<FormatException>(() => ExportAsync(
             Request(ExportScope.Requests(session.Id, SourceScope.All), ExportFormat.Csv), progress: _ => throw new FormatException()));
 
-        Assert.Empty(Directory.GetFiles(_output));
+        Assert.Empty(Directory.GetFiles(Output));
     }
 
     [Fact]
@@ -448,14 +411,10 @@ public sealed class ExportServiceTests : StoreFixture
 
         Assert.Equal(
             new ExportOutcome.Failed(ExportFailureReason.DirectoryNotFound),
-            await ExportAsync(request, To(Path.Combine(_output, "none", "a.csv"))));
+            await ExportAsync(request, To(Path.Combine(Output, "none", "a.csv"))));
         Directory.CreateDirectory(Target);
         Assert.Equal(new ExportOutcome.Failed(ExportFailureReason.AccessDenied), await ExportAsync(request, To(Target, canOverwrite: true)));
-        Assert.Empty(Directory.GetFiles(_output));
-        Assert.Throws<NotSupportedException>(() =>
-        {
-            _ = ExportAsync(Request(ExportScope.Requests(session.Id, SourceScope.All), ExportFormat.Xlsx));
-        });
+        Assert.Empty(Directory.GetFiles(Output));
     }
 
     [WindowsFact]
@@ -463,19 +422,19 @@ public sealed class ExportServiceTests : StoreFixture
     {
         var session = await ImportAsync([Row(1, "/")]);
         var request = Request(ExportScope.Requests(session.Id, SourceScope.All), ExportFormat.Csv);
-        var logs = Directory.CreateDirectory(Path.Combine(_output, "long folder name")).FullName;
+        var logs = Directory.CreateDirectory(Path.Combine(Output, "long folder name")).FullName;
         var log = Path.Combine(logs, "input file.log");
         await File.WriteAllTextAsync(log, Original);
-        Command($"mklink /H \"{_output}\\hard.log\" \"{log}\"");
-        Command($"mklink /J \"{_output}\\junction\" \"{logs}\"");
-        Command($"mklink /J \"{_output}\\session\" \"{Store.Find(session.Id)!.Directory}\"");
+        Command($"mklink /H \"{Output}\\hard.log\" \"{log}\"");
+        Command($"mklink /J \"{Output}\\junction\" \"{logs}\"");
+        Command($"mklink /J \"{Output}\\session\" \"{Store.Find(session.Id)!.Directory}\"");
 
         // 輸入檔案本身仍由其他程式開啟時也要能辨識。
         await using var reading = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.None);
         string[] aliases =
         [
-            Path.Combine(_output, "hard.log"), Path.Combine(_output, "junction", "input file.log"),
-            @"\\?\" + log, Path.Combine(_output, "session", "new.csv"), Path.Combine(_output, "session", "session.duckdb"),
+            Path.Combine(Output, "hard.log"), Path.Combine(Output, "junction", "input file.log"),
+            @"\\?\" + log, Path.Combine(Output, "session", "new.csv"), Path.Combine(Output, "session", "session.duckdb"),
         ];
         foreach (var alias in aliases)
         {
@@ -485,11 +444,11 @@ public sealed class ExportServiceTests : StoreFixture
 
         // 同一目錄的其他檔案不受影響。
         Assert.Equal(
-            new ExportOutcome.Completed(1), await ExportAsync(request, To(Path.Combine(_output, "junction", "out.csv"), false, log)));
+            new ExportOutcome.Completed(1), await ExportAsync(request, To(Path.Combine(Output, "junction", "out.csv"), false, log)));
         await reading.DisposeAsync();
         Assert.Equal(Original, await File.ReadAllTextAsync(log));
-        Directory.Delete(Path.Combine(_output, "junction"));
-        Directory.Delete(Path.Combine(_output, "session"));
+        Directory.Delete(Path.Combine(Output, "junction"));
+        Directory.Delete(Path.Combine(Output, "session"));
     }
 
     [WindowsFact]
@@ -523,38 +482,5 @@ public sealed class ExportServiceTests : StoreFixture
         using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c {text}") { CreateNoWindow = true, RedirectStandardOutput = true })!;
         process.WaitForExit();
         Assert.Equal(0, process.ExitCode);
-    }
-
-    private sealed class ActionProgress(Action<ExportProgress> handler) : IProgress<ExportProgress>
-    {
-        public void Report(ExportProgress value) => handler(value);
-    }
-
-    /// <summary>寫到指定容量後回報磁碟已滿，也可模擬無法刪除。</summary>
-    private sealed class FaultyFiles : ExportFiles
-    {
-        public int Capacity { get; init; }
-
-        public bool CanDelete { get; init; } = true;
-
-        public override Stream Create(string path) => new LimitedStream(path, Capacity);
-
-        public override void Delete(string path)
-        {
-            if (!CanDelete)
-            {
-                throw new IOException(path);
-            }
-
-            base.Delete(path);
-        }
-
-        private sealed class LimitedStream(string path, int capacity) : FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 0)
-        {
-            public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
-                Length + buffer.Length > capacity
-                    ? throw new IOException($"{Name} 磁碟已滿", unchecked((int)0x80070070))
-                    : base.WriteAsync(buffer, cancellationToken);
-        }
     }
 }
