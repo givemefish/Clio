@@ -57,8 +57,23 @@ internal sealed class ContextDeriver(ProxySettings settings)
             return ClientOrigin.Unknown(peer, _noField);
         }
 
-        var (_, problem) = ForwardedChain.Parse(entry.GetValue(_field));
-        return ClientOrigin.Unknown(peer, problem ?? OriginUnknownReason.ChainNotEvaluated);
+        var (hops, problem) = ForwardedChain.Parse(entry.GetValue(_field));
+        if (problem is { } reason)
+        {
+            return ClientOrigin.Unknown(peer, reason);
+        }
+
+        // 每個代理把它看到的對端加在右側。由右往左，可信代理寫入的內容才可信，遇到第一個不可信位址即停止。
+        // 更左側的內容可能由該來源自行填寫，不採用。
+        for (var index = hops.Count - 1; index >= 0; index--)
+        {
+            if (!settings.IsTrusted(hops[index]))
+            {
+                return ClientOrigin.Forwarded(peer, hops[index]);
+            }
+        }
+
+        return ClientOrigin.Unknown(peer, OriginUnknownReason.AllHopsTrusted);
     }
 
     /// <summary>IIS 對連結本機位址記錄 <c>fe80::1%12</c>。識別碼只在該主機有意義，比對網段時略過。</summary>
