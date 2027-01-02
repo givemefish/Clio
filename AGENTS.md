@@ -13,7 +13,7 @@ Clio 是離線分析多台 IIS W3C Log 的 Windows 桌面工具。Codex 規劃�
 
 - 建置 `dotnet build Clio.slnx -c Release`，測試 `dotnet test Clio.slnx -c Release --no-build`。避免在使用者桌面啟動視窗測試，優先核對同版 Windows 測試紀錄。
 - 僅用合成資料，不提交真實 Log、Cookie、Token 或憑證，也不將其寫入診斷與報告。
-- Actions 須符合 [執行細則](docs/guides/github-actions.md)，確認免費額度、獨立分支、每次最多 5 分鐘、每日最多 30 次，並記錄目的、結果及額度。超出範圍先取得授權。
+- Actions 須符合 [執行細則](docs/guides/github-actions.md)，確認免費額度、獨立分支、每次最多 5 分鐘，並記錄目的、結果及額度。超出範圍先取得授權。
 - 不降低安全防護，不直接修改或自行合併 main。
 
 ## 交付與驗收
