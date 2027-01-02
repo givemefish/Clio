@@ -4,7 +4,7 @@ on:
     branches: [claude/project-thread-ezwary]
     paths: [.github/workflows/verify-004e.yml]
 permissions:
-  contents: write
+  contents: read
 jobs:
   windows:
     runs-on: windows-2025
@@ -19,30 +19,15 @@ jobs:
           dotnet-version: 10.0.x
       - run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
         continue-on-error: true
-      - run: dotnet build tests/Clio.Desktop.Tests -c Release --nologo
-      - name: new window tests 100%
-        run: dotnet test tests/Clio.Desktop.Tests -c Release --no-build --nologo --filter "FullyQualifiedName~S_E"
-        env:
-          CLIO_SCREENSHOTS: ${{ runner.temp }}\shots
-      - name: new window tests 125%
+      - run: dotnet build Clio.slnx -c Release --nologo
+      - name: desktop
+        run: dotnet test tests/Clio.Desktop.Tests -c Release --no-build --nologo
+      - name: other projects
         if: ${{ !cancelled() }}
         run: |
-          ./.github/scale125.ps1
-          dotnet test tests/Clio.Desktop.Tests -c Release --no-build --nologo --filter "FullyQualifiedName~S_E"
-        env:
-          CLIO_SCREENSHOTS: ${{ runner.temp }}\shots125
-      - name: real program, high contrast
-        if: ${{ !cancelled() }}
-        run: ./.github/e2e.ps1 "$env:RUNNER_TEMP\shots"
-      - name: screenshots
-        if: always()
-        run: |
-          New-Item -ItemType Directory -Force docs/deliveries/004e | Out-Null
-          Get-ChildItem "$env:RUNNER_TEMP\shots\004e-*.png" -ErrorAction Ignore | ForEach-Object { Copy-Item $_ ("docs/deliveries/004e/" + $_.Name.Substring(5)) }
-          Get-ChildItem "$env:RUNNER_TEMP\shots125\004e-*.png" -ErrorAction Ignore | ForEach-Object { Copy-Item $_ ("docs/deliveries/004e/sys125-" + $_.Name.Substring(5)) }
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/deliveries/004e
-          git commit -m "temp: 004E screenshots"
-          git push
-# run 2
+          $failed = $false
+          foreach ($p in 'Application', 'GeoIp', 'Import', 'Storage', 'Presentation', 'W3c') {
+            dotnet test "tests/Clio.$p.Tests" -c Release --no-build --nologo
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
