@@ -55,7 +55,7 @@ public sealed partial class RealImportTests
         ui.Find<Button>("ApplyGroupButton").Focus();
         await ui.Press(Key.Enter);
         await Grouped(analysis);
-        Assert.Equal(("URL：/pay", "/pay", "BackButton"), (analysis.UriTag, ui.Find<TextBox>("UriBox").Text, TestWindow.Focused));
+        Assert.Equal(("URL：/pay", "/pay", "BackStepButton"), (analysis.UriTag, ui.Find<TextBox>("UriBox").Text, TestWindow.Focused));
         await Capture(ui, "GroupList", $"003d-03-after-url-{size}");
 
         ui.Find<RadioButton>("ByHostButton").Focus();
@@ -73,7 +73,7 @@ public sealed partial class RealImportTests
         await ui.Press(Key.Enter);
         await Grouped(analysis);
         Assert.Equal(("正式 / WEB02 2 100.00% 1", "WEB02", 3L), (Ranking(analysis), ui.Shell.Explorer.Selection.Chips.Single().Name, ui.Shell.Explorer.RequestCount));
-        Assert.Equal("BackButton", TestWindow.Focused);
+        Assert.Equal("BackStepButton", TestWindow.Focused);
         await Capture(ui, "GroupList", $"003d-05-narrowed-{size}");
 
         // 回到原本那一組，再回到 URL 分組。
@@ -81,21 +81,11 @@ public sealed partial class RealImportTests
         await Grouped(analysis);
         Assert.Equal(("正式 / WEB01 2 50.00% 1；正式 / WEB02 2 100.00% 1", "Group:正式 / WEB02"), (Ranking(analysis), TestWindow.Focused));
         Assert.True(ui.Shell.Explorer.Selection.Scope.IsAll);
-        var trace = new List<string>();
-        void Log(string at) => trace.Add($"{at}: focus={TestWindow.Focused} enabled={ui.Find<Button>("BackButton").IsEnabled} back={analysis.BackText} uri={analysis.HasUri} dim={analysis.Groups.Dimension} loading={analysis.IsLoading}");
-        Log("before");
-        var back = ui.Find<Button>("BackButton");
-        back.Click += (_, _) => Log("click");
-        Keyboard.AddGotKeyboardFocusHandler(Window.GetWindow(back), (_, e) => trace.Add($"got {e.NewFocus} from {e.OldFocus} {string.Join("<", new System.Diagnostics.StackTrace().GetFrames().Select(f => f.GetMethod()?.Name).Where(n => n is not null).Skip(1).Take(40))}"));
-        Log("focus returned " + back.Focus());
+        ui.Find<Button>("BackStepButton").Focus();
         await ui.Press(Key.Enter);
-        Log("pressed");
-        await Grouped(analysis);
-        Log("grouped");
-        Assert.Fail(string.Join("\n", trace));
         await Grouped(analysis);
         Assert.Equal(("/pay 4 66.67% 2", "Group:/pay", false, true), (Ranking(analysis), TestWindow.Focused, analysis.HasUri, analysis.HasPeriod));
-        Assert.False(ui.Find<Button>("BackButton").IsEnabled);
+        Assert.False(ui.Find<Button>("BackStepButton").IsEnabled);
         await Capture(ui, "GroupList", $"003d-06-back-{size}");
         await Close(ui);
     });

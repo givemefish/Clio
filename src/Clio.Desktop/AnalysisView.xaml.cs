@@ -66,19 +66,19 @@ public partial class AnalysisView : UserControl
             {
                 FocusAll(StatusCodeBox);
             }
-            else if (button == BackButton)
+            else if (button == BackStepButton)
             {
                 // 還原後由原本那一組接住焦點。查詢完成前先停在按鈕或輸入欄。
                 _focusGroup = true;
                 FocusGroup();
-                if (!BackButton.IsEnabled && _focusGroup)
+                if (!BackStepButton.IsEnabled && _focusGroup)
                 {
                     ByHostButton.Focus();
                 }
             }
             else if (!button.IsVisible || !button.IsEnabled)
             {
-                var target = button == ApplyGroupButton ? BackButton
+                var target = button == ApplyGroupButton ? BackStepButton
                     : button == NextGroupsButton ? PreviousGroupsButton
                     : button == PreviousGroupsButton ? NextGroupsButton
                     : button == CancelGroupButton ? RetryGroupButton
@@ -172,7 +172,7 @@ public partial class AnalysisView : UserControl
 
         _focusGroup = false;
         // 查詢期間使用者已移到別處時不搶回焦點。
-        if (!BackButton.IsKeyboardFocused && !ByHostButton.IsKeyboardFocused && Keyboard.FocusedElement is UIElement { IsVisible: true } and not Window
+        if (!BackStepButton.IsKeyboardFocused && !ByHostButton.IsKeyboardFocused && Keyboard.FocusedElement is UIElement { IsVisible: true } and not Window
             || groups.Selected is not { } row)
         {
             return;

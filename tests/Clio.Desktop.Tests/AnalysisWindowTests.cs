@@ -55,7 +55,7 @@ public sealed partial class RealImportTests
         {
             "UriBox", "StatusBox", "ApplyButton", "ClearConditionsButton", "PeriodText", "EditPeriodButton", "ClearPeriodButton", "StartBox", "EndBox",
             "ApplyPeriodButton", "SummaryList", "MetricBox", "TrendText", "TableButton", "Chart", "ReadoutText", "ApplyBucketsButton", "BucketTable",
-            "ByUriButton", "BySiteButton", "SortBox", "ApplyGroupButton", "BackButton", "GroupList", "NextGroupsButton", "GroupRangeText", "GroupNameBox",
+            "ByUriButton", "BySiteButton", "SortBox", "ApplyGroupButton", "BackStepButton", "GroupList", "NextGroupsButton", "GroupRangeText", "GroupNameBox",
         })
         {
             var element = ui.Find<FrameworkElement>(name);

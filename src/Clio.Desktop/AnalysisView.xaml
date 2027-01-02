@@ -278,7 +278,7 @@
                         <StackPanel Orientation="Horizontal" Margin="0,4">
                             <Button x:Name="ApplyGroupButton" Content="套用此組" Style="{StaticResource SmallButton}" Command="{Binding ApplyGroupCommand}"
                                     AutomationProperties.HelpText="{Binding Groups.SelectedName}" />
-                            <Button x:Name="BackButton" Content="回上一步" Style="{StaticResource SmallButton}" Command="{Binding BackCommand}"
+                            <Button x:Name="BackStepButton" Content="回上一步" Style="{StaticResource SmallButton}" Command="{Binding BackCommand}"
                                     ToolTip="{Binding BackText}" AutomationProperties.HelpText="{Binding BackText}" />
                         </StackPanel>
                     </WrapPanel>
