@@ -5,7 +5,7 @@ using Clio.Demo;
 namespace Clio.Presentation.Tests;
 
 /// <summary>003C 的條件、框選、查詢順序與文字。統計值由測試提供，真實 DuckDB 的對帳在 Clio.Import.Tests。</summary>
-public class AnalysisViewModelTests
+public partial class AnalysisViewModelTests
 {
     private static readonly SessionId Session = new(Guid.NewGuid());
     private static readonly UtcTickRange SecondMinute = new(SampleT.At("10:01:00"), SampleT.At("10:02:00"));
@@ -587,7 +587,21 @@ public class AnalysisViewModelTests
             return Trends[^1].Result.Task;
         }
 
-        public Task<Page<GroupRow>> GetGroupsAsync(GroupQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
+        /// <summary>分組預設立即回覆空頁。設為 <see langword="true"/> 後由測試決定完成順序。</summary>
+        public bool HoldGroups { get; set; }
+
+        public List<(GroupQuery Query, TaskCompletionSource<Page<GroupRow>> Result, CancellationToken Token)> Groups { get; } = [];
+
+        public Task<Page<GroupRow>> GetGroupsAsync(GroupQuery query, CancellationToken cancellationToken)
+        {
+            Groups.Add((query, new(), cancellationToken));
+            if (!HoldGroups)
+            {
+                Groups[^1].Result.SetResult(new([], 1, 0));
+            }
+
+            return Groups[^1].Result.Task;
+        }
 
         public Task<Page<RequestSummary>> GetMatchesAsync(MatchQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

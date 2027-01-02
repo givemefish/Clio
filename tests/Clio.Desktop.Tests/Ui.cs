@@ -230,6 +230,7 @@ internal sealed class TestWindow : IDisposable
     {
         ListViewItem { DataContext: RowViewModel row } => $"{row.Source}:{row.Line}",
         ListViewItem { DataContext: TrendBucketRow bucket } => $"Bucket:{bucket.Index}",
+        ListViewItem { DataContext: GroupRowViewModel group } => $"Group:{group.Name}",
         TreeViewItem { DataContext: SourceNode node } => $"Tree:{node.Name}",
         TextBox box => System.Windows.Automation.AutomationProperties.GetName(box),
         TabItem tab => tab.IsSelected ? "SelectedTab" : "Tab",

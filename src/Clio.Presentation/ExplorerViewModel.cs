@@ -39,7 +39,7 @@ public sealed class ExplorerViewModel : ObservableObject
         TimeZone = timeZone;
         TimeZone.Changed += ShowTimes;
         Selection = new(session.Sources);
-        Analysis = analysis is null ? null : new(analysis, session.Id, Selection, timeZone);
+        Analysis = analysis is null ? null : new(analysis, session, Selection, timeZone);
         _tab = RequestCount == 0 && IssueCount > 0 ? ExplorerTab.Issues : ExplorerTab.Requests;
 
         PreviousPageCommand = new(() => GoToPage(_pageNumber - 1), () => _pageNumber > 1);

@@ -34,6 +34,36 @@
             <Setter Property="Background" Value="{DynamicResource Selection}" />
             <Setter Property="Foreground" Value="{DynamicResource SelectionText}" />
         </Style>
+        <Style x:Key="Toggle" TargetType="ToggleButton">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
+            <Setter Property="Foreground" Value="{DynamicResource Text}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Frame" CornerRadius="5" Padding="10,5" Background="{DynamicResource Surface}"
+                                BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Hover}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Selection}" />
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                                <Setter Property="Foreground" Value="{DynamicResource SelectionText}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Choice" TargetType="RadioButton" BasedOn="{StaticResource Toggle}">
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="GroupName" Value="GroupDimension" />
+        </Style>
     </UserControl.Resources>
 
     <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False"
@@ -43,7 +73,7 @@
             <WrapPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,4,14,4">
                     <TextBlock Text="URL" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
-                    <TextBox x:Name="UriBox" Style="{StaticResource NameBox}" Tag="不限" Width="250" Margin="0" KeyDown="OnConditionKeyDown"
+                    <TextBox x:Name="UriBox" Style="{StaticResource NameBox}" Tag="{Binding UriHint}" Width="250" Margin="0" KeyDown="OnConditionKeyDown"
                              Text="{Binding UriText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="URL 條件"
                              ToolTip="完整路徑，區分大小寫，不含 ? 之後的查詢字串。空白代表不限。" />
                 </StackPanel>
@@ -162,34 +192,7 @@
                     <ComboBox x:Name="MetricBox" ItemsSource="{Binding MetricOptions}" SelectedIndex="{Binding MetricIndex}" MinWidth="128" FontSize="13" Margin="0,0,14,4"
                               AutomationProperties.Name="圖表指標" />
                     <TextBlock x:Name="TrendText" Text="{Binding TrendText}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,14,4" />
-                    <ToggleButton x:Name="TableButton" Content="桶資料表" IsChecked="{Binding IsTableOpen}" Margin="0,0,0,4" Visibility="{Binding HasChart, Converter={StaticResource Visible}}">
-                        <ToggleButton.Style>
-                            <Style TargetType="ToggleButton">
-                                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
-                                <Setter Property="Foreground" Value="{DynamicResource Text}" />
-                                <Setter Property="FontSize" Value="13" />
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ToggleButton">
-                                            <Border x:Name="Frame" CornerRadius="5" Padding="10,5" Background="{DynamicResource Surface}"
-                                                    BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1">
-                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Hover}" />
-                                                </Trigger>
-                                                <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Selection}" />
-                                                    <Setter Property="Foreground" Value="{DynamicResource SelectionText}" />
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ToggleButton.Style>
-                    </ToggleButton>
+                    <ToggleButton x:Name="TableButton" Style="{StaticResource Toggle}" Content="桶資料表" IsChecked="{Binding IsTableOpen}" Margin="0,0,0,4" Visibility="{Binding HasChart, Converter={StaticResource Visible}}" />
                 </WrapPanel>
                 <Grid MinHeight="60">
                     <StackPanel>
@@ -256,6 +259,104 @@
                             </ListView.View>
                         </ListView>
                     </Border>
+                </StackPanel>
+
+                <!-- 分組比較 -->
+                <StackPanel Margin="0,18,0,0">
+                    <WrapPanel>
+                        <TextBlock Text="分組" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,4,12,4" />
+                        <StackPanel Orientation="Horizontal" Margin="0,4,12,4">
+                            <RadioButton x:Name="ByUriButton" Content="URL" Style="{StaticResource Choice}" IsChecked="{Binding Groups.IsByUri}" AutomationProperties.Name="依 URL 分組" />
+                            <RadioButton x:Name="ByHostButton" Content="主機" Style="{StaticResource Choice}" IsChecked="{Binding Groups.IsByHost}" AutomationProperties.Name="依主機分組" />
+                            <RadioButton x:Name="BySiteButton" Content="站台" Style="{StaticResource Choice}" IsChecked="{Binding Groups.IsBySite}" AutomationProperties.Name="依站台分組" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,4,12,4">
+                            <TextBlock Text="排序" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
+                            <ComboBox x:Name="SortBox" ItemsSource="{Binding Groups.SortOptions}" SelectedIndex="{Binding Groups.SortIndex}" MinWidth="116" FontSize="13"
+                                      AutomationProperties.Name="分組排序，由高到低" ToolTip="由高到低" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,4">
+                            <Button x:Name="ApplyGroupButton" Content="套用此組" Style="{StaticResource SmallButton}" Command="{Binding ApplyGroupCommand}"
+                                    AutomationProperties.HelpText="{Binding Groups.SelectedName}" />
+                            <Button x:Name="BackButton" Content="回上一步" Style="{StaticResource SmallButton}" Command="{Binding BackCommand}"
+                                    ToolTip="{Binding BackText}" AutomationProperties.HelpText="{Binding BackText}" />
+                        </StackPanel>
+                    </WrapPanel>
+                    <Grid x:Name="GroupArea" MinHeight="110">
+                        <StackPanel Margin="0,8">
+                            <TextBlock x:Name="GroupMessage" Text="{Binding Groups.Panel.Message}" Style="{StaticResource Note}" AutomationProperties.LiveSetting="Polite" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button x:Name="CancelGroupButton" Content="取消查詢" Style="{StaticResource SmallButton}" Command="{Binding CancelQueryCommand}"
+                                        Visibility="{Binding Groups.Panel.IsLoading, Converter={StaticResource Visible}}" />
+                                <Button x:Name="RetryGroupButton" Content="重試" Style="{StaticResource SmallButton}" Command="{Binding RetryCommand}"
+                                        Visibility="{Binding Groups.Panel.CanRetry, Converter={StaticResource Visible}}" />
+                            </WrapPanel>
+                            <TextBlock x:Name="GroupEmptyText" Text="目前的條件沒有可比較的分組。" Style="{StaticResource MutedText}" HorizontalAlignment="Left"
+                                       Visibility="{Binding Groups.IsEmpty, Converter={StaticResource Visible}}" />
+                        </StackPanel>
+                        <Border x:Name="GroupFrame" VerticalAlignment="Top" BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="4" Margin="0,6,0,0"
+                                SizeChanged="OnGroupSizeChanged">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding Groups.Panel.IsReady}" Value="True" />
+                                                <Condition Binding="{Binding Groups.IsEmpty}" Value="False" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <ListView x:Name="GroupList" ItemsSource="{Binding Groups.Rows}" SelectedItem="{Binding Groups.Selected}" MaxHeight="300"
+                                      GotKeyboardFocus="OnGroupFocused"
+                                      AutomationProperties.Name="分組排名">
+                                <ListView.View>
+                                    <GridView AllowsColumnReorder="False">
+                                        <GridViewColumn x:Name="GroupNameColumn" Header="{Binding DataContext.Groups.NameHeader, ElementName=Scroll}" Width="240">
+                                            <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource Cell}" Text="{Binding Name}" ToolTip="{Binding Name}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                        <GridViewColumn Header="基準" Width="74" HeaderContainerStyle="{StaticResource RightHeader}">
+                                            <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Baseline}" ToolTip="{Binding Baseline}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                        <GridViewColumn Header="有狀態" Width="74" HeaderContainerStyle="{StaticResource RightHeader}">
+                                            <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding WithStatus}" ToolTip="{Binding WithStatus}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                        <GridViewColumn Header="5xx" Width="66" HeaderContainerStyle="{StaticResource RightHeader}">
+                                            <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding ServerErrors}" ToolTip="{Binding ServerErrors}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                        <GridViewColumn Header="5xx 比例" Width="82" HeaderContainerStyle="{StaticResource RightHeader}">
+                                            <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding ErrorRate}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                        <GridViewColumn Header="符合" Width="74" HeaderContainerStyle="{StaticResource RightHeader}">
+                                            <GridViewColumn.CellTemplate><DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Matches}" ToolTip="{Binding Matches}" /></DataTemplate></GridViewColumn.CellTemplate>
+                                        </GridViewColumn>
+                                    </GridView>
+                                </ListView.View>
+                            </ListView>
+                        </Border>
+                    </Grid>
+                    <DockPanel Margin="0,8,0,0">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button x:Name="PreviousGroupsButton" Style="{StaticResource IconButton}" Command="{Binding Groups.PreviousPageCommand}" AutomationProperties.Name="上一頁分組">
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource LeftIcon}" Width="12" Height="12" />
+                            </Button>
+                            <TextBlock x:Name="GroupPageText" Text="{Binding Groups.PageText}" Style="{StaticResource MutedText}" Margin="12,0" />
+                            <Button x:Name="NextGroupsButton" Style="{StaticResource IconButton}" Command="{Binding Groups.NextPageCommand}" AutomationProperties.Name="下一頁分組">
+                                <Path Style="{StaticResource Icon}" Data="{StaticResource RightIcon}" Width="12" Height="12" />
+                            </Button>
+                        </StackPanel>
+                        <TextBlock x:Name="GroupRangeText" Text="{Binding Groups.RangeText}" Style="{StaticResource MutedText}" />
+                    </DockPanel>
+                    <!-- 表格中截短的長路徑，在此以原字串完整顯示，可用鍵盤捲動。 -->
+                    <StackPanel Margin="0,8,0,0" Visibility="{Binding Groups.HasSelected, Converter={StaticResource Visible}}">
+                        <TextBlock Text="選取的組" Style="{StaticResource MutedText}" HorizontalAlignment="Left" Margin="0,0,0,4" />
+                        <TextBox x:Name="GroupNameBox" Text="{Binding Groups.SelectedName, Mode=OneWay}" IsReadOnly="True" IsReadOnlyCaretVisible="True" TextWrapping="Wrap" MaxHeight="92"
+                                 VerticalScrollBarVisibility="Auto" Padding="8,6" FontSize="13" Background="{DynamicResource SurfaceAlt}" Foreground="{DynamicResource Text}"
+                                 BorderBrush="{DynamicResource Border}" FocusVisualStyle="{StaticResource FocusRing}" AutomationProperties.Name="選取的組的完整名稱" />
+                    </StackPanel>
                 </StackPanel>
             </StackPanel>
         </StackPanel>
