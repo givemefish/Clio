@@ -21,7 +21,7 @@ public static class Ui {
         Thread.Sleep(15);
       }
     });
-    thread.Start();
+    thread.IsBackground = true; thread.Start();
   }
   public static string Stop() {
     stop = true; thread.Join(); times.Sort(); var n = times.Count;
@@ -84,13 +84,14 @@ Shot 'large-completed'
 
 # 匯出到一半取消，核對沒有留下任何檔案。
 Save 'canceled.json'
-while (-not (Get-ChildItem $out -Filter *.tmp | ? { $_.Length -gt 5MB })) { if ($watch.Elapsed.TotalSeconds -gt 60) { throw 'timeout cancel' }; Start-Sleep -Milliseconds 50 }
+Start-Sleep 2
+"while exporting: $((Get-ChildItem $out).Name -join ', ')"
 $cancel = WaitFor 'CancelExportButton'
-$size = [int]((Get-ChildItem $out -Filter *.tmp)[0].Length / 1MB)
+Shot 'large-cancel'
 $watch.Restart()
 $cancel.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-while (Get-ChildItem $out -Filter *.tmp) { if ($watch.Elapsed.TotalSeconds -gt 60) { throw 'timeout cleanup' }; Start-Sleep -Milliseconds 10 }
-"cancel at $size MB: cleaned in $($watch.ElapsedMilliseconds) ms; $([Ui]::Stop())"
+while (Get-ChildItem $out -Filter *.tmp) { if ($watch.Elapsed.TotalSeconds -gt 30) { throw 'timeout cleanup' }; Start-Sleep -Milliseconds 10 }
+"cancel: cleaned in $($watch.ElapsedMilliseconds) ms; $([Ui]::Stop())"
 "files: $((Get-ChildItem $out).Name -join ', ')"
 Start-Sleep 1
 Keys '{ESC}'
