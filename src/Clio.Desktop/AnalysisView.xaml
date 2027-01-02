@@ -280,6 +280,7 @@
                                     AutomationProperties.HelpText="{Binding Groups.SelectedName}" />
                             <Button x:Name="BackStepButton" Content="回上一步" Style="{StaticResource SmallButton}" Command="{Binding BackCommand}"
                                     ToolTip="{Binding BackText}" AutomationProperties.HelpText="{Binding BackText}" />
+                            <Button x:Name="ViewMatchesButton" Content="查看符合請求" Style="{StaticResource SmallButton}" Command="{Binding ViewMatchesCommand}" />
                         </StackPanel>
                     </WrapPanel>
                     <Grid x:Name="GroupArea" MinHeight="110">

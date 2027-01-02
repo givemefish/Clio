@@ -93,7 +93,19 @@ public sealed class AnalysisViewModel : ObservableObject
         ApplySelectionCommand = new(CommitSelection, () => _current >= 0);
         ApplyGroupCommand = new(ApplyGroup, () => CanApplyGroup);
         BackCommand = new(GoBack, () => _history.Count > 0);
+        ViewMatchesCommand = new(() => ViewMatchesRequested?.Invoke(), () => HasSelection);
     }
+
+    /// <summary>已套用的條件改變，舊結果已清除。</summary>
+    internal event Action? ConditionsChanged;
+
+    /// <summary>摘要完成、失敗或重新開始。</summary>
+    internal event Action? SummaryChanged;
+
+    internal event Action? ViewMatchesRequested;
+
+    /// <summary>以目前已套用的條件開啟請求頁。尚未套用的輸入不列入。</summary>
+    public RelayCommand ViewMatchesCommand { get; }
 
     public AnalysisPanel<AnalysisSummary> Summary { get; }
 
@@ -181,6 +193,8 @@ public sealed class AnalysisViewModel : ObservableObject
         UriFilter.MissingUri => "URL：未記錄",
         _ => "",
     };
+
+    public string PeriodTag => HasPeriod ? $"時段：{PeriodText}" : "";
 
     public string StatusTag => HasStatus ? $"狀態：{StatusName}" : "";
 
@@ -460,6 +474,7 @@ public sealed class AnalysisViewModel : ObservableObject
         Raise(nameof(IsSelectionEmpty), nameof(HasSelection));
         Invalidate(trend: true);
         Groups.Restore(step.Dimension, step.Sort, step.PageNumber, step.Key);
+        ConditionsChanged?.Invoke();
         LoadIfActive();
         RaiseHistory();
     }
@@ -495,6 +510,15 @@ public sealed class AnalysisViewModel : ObservableObject
         }
     }
 
+    /// <summary>不在分析頁但需要符合筆數時，只查摘要。</summary>
+    internal void EnsureSummary()
+    {
+        if (HasSelection && Summary.State == PanelState.Idle)
+        {
+            LoadSummary();
+        }
+    }
+
     /// <summary>離開分析頁。進行中的查詢會繼續，之後的條件變更等回來再查。</summary>
     internal void Leave() => _isActive = false;
 
@@ -506,7 +530,8 @@ public sealed class AnalysisViewModel : ObservableObject
         }
 
         Raise(nameof(IsSelectionEmpty), nameof(HasSelection));
-        Reload(trend: true);
+        Invalidate(trend: true);
+        LoadIfActive();
     }
 
     /// <summary>被新的工作階段取代時呼叫。</summary>
@@ -517,12 +542,6 @@ public sealed class AnalysisViewModel : ObservableObject
         Trend.Reset();
         Summary.Reset();
         Groups.Reset();
-    }
-
-    private void Reload(bool trend)
-    {
-        Invalidate(trend);
-        LoadIfActive();
     }
 
     private void Invalidate(bool trend)
@@ -559,7 +578,8 @@ public sealed class AnalysisViewModel : ObservableObject
 
     private AnalysisBackground Background => new(_session.Id, _selection.Scope, _uri);
 
-    private AnalysisCriteria Criteria => new(new(Background, _period), _status);
+    /// <summary>目前已套用的條件。</summary>
+    internal AnalysisCriteria Criteria => new(new(Background, _period), _status);
 
     private void CancelQuery()
     {
@@ -637,13 +657,15 @@ public sealed class AnalysisViewModel : ObservableObject
 
         (_uri, _status, _period) = (uri, status, period);
         RaiseConditions();
-        Reload(trend);
+        Invalidate(trend);
+        ConditionsChanged?.Invoke();
+        LoadIfActive();
     }
 
     private void RaiseConditions()
     {
         Raise(nameof(HasUri), nameof(HasStatus), nameof(HasPeriod), nameof(HasConditions), nameof(UriTag), nameof(StatusTag),
-            nameof(PeriodText), nameof(MetricNote));
+            nameof(PeriodText), nameof(PeriodTag), nameof(MetricNote));
         RaiseDraft();
         RaiseSelection();
     }
@@ -742,6 +764,7 @@ public sealed class AnalysisViewModel : ObservableObject
 
         Raise(nameof(SummaryItems), nameof(SummaryNote));
         RaiseState();
+        SummaryChanged?.Invoke();
     }
 
     private static string Samples(long count) => $"{AnalysisText.Count(count)} 筆樣本";
@@ -830,5 +853,6 @@ public sealed class AnalysisViewModel : ObservableObject
         CancelQueryCommand.Refresh();
         RetryCommand.Refresh();
         ApplyGroupCommand.Refresh();
+        ViewMatchesCommand.Refresh();
     }
 }

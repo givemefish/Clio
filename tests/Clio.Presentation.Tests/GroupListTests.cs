@@ -133,7 +133,7 @@ public partial class AnalysisViewModelTests
         var second = _queries.Groups[^1].Query;
         Analysis.ApplyGroupCommand.Execute();
         Assert.Equal([SampleT.B], _queries.Groups[^1].Query.Criteria.Baseline.Background.Sources.Ids!);
-        Assert.Equal((3, 1), (Explorer.RequestCount, Explorer.Selection.Chips.Count));
+        Assert.Equal((3, 1), (Explorer.Selection.RequestCount, Explorer.Selection.Chips.Count));
 
         // 套用後另外改過的條件也一併還原。
         Analysis.ClearConditionsCommand.Execute();

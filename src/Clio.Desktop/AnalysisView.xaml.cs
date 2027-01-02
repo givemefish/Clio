@@ -43,10 +43,14 @@ public partial class AnalysisView : UserControl
     /// <summary>沒有更合適的位置時，由第一個輸入欄接住焦點。</summary>
     public void FocusContent() => UriBox.Focus();
 
+    /// <summary>從請求頁返回時，回到離開前的按鈕。</summary>
+    public void FocusAfterReturn() => (ViewMatchesButton.IsEnabled ? ViewMatchesButton : (UIElement)UriBox).Focus();
+
     /// <summary>按下後按鈕可能消失或停用，依用途把焦點移到相鄰而仍可操作的位置。</summary>
     private void OnButtonClick(object sender, RoutedEventArgs e)
     {
-        if (e.OriginalSource is not FrameworkElement button)
+        // 查看符合請求會離開這一頁，由外層移動焦點。
+        if (e.OriginalSource is not FrameworkElement button || button == ViewMatchesButton)
         {
             return;
         }

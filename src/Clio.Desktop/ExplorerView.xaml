@@ -169,54 +169,96 @@
                                     </Border>
                                 </UserControl>
                             </views:FilteredTabControl.Tag>
-                            <TabItem AutomationProperties.Name="{Binding RequestCount, StringFormat=請求 {0} 筆}">
+                            <TabItem AutomationProperties.Name="{Binding RequestTabName}">
                                 <TabItem.Header>
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock Text="請求" />
                                         <Border Background="{DynamicResource NeutralFill}" CornerRadius="4" Padding="7,1" Margin="6,0,0,0">
-                                            <TextBlock x:Name="RequestCountText" Text="{Binding RequestCount, StringFormat=N0}" FontSize="12" Foreground="{DynamicResource NeutralText}" />
+                                            <TextBlock x:Name="RequestCountText" Text="{Binding RequestCountText}" FontSize="12" Foreground="{DynamicResource NeutralText}" />
                                         </Border>
                                     </StackPanel>
                                 </TabItem.Header>
-                                <ListView x:Name="RequestList" ItemsSource="{Binding Requests}" SelectedItem="{Binding SelectedRequest}"
-                                          AutomationProperties.Name="請求清單" PreviewKeyDown="OnListKeyDown" PreviewMouseLeftButtonUp="OnListClick"
-                                          SizeChanged="OnListSizeChanged">
-                                    <ListView.View>
-                                        <GridView AllowsColumnReorder="False">
-                                            <GridViewColumn Header="時間" Width="156">
-                                                <GridViewColumn.CellTemplate>
-                                                    <DataTemplate><TextBlock Style="{StaticResource MonoCell}" Text="{Binding Time}" /></DataTemplate>
-                                                </GridViewColumn.CellTemplate>
-                                            </GridViewColumn>
-                                            <GridViewColumn Header="主機" Width="100">
-                                                <GridViewColumn.CellTemplate>
-                                                    <DataTemplate><TextBlock Style="{StaticResource Cell}" Text="{Binding Host}" ToolTip="{Binding Host}" /></DataTemplate>
-                                                </GridViewColumn.CellTemplate>
-                                            </GridViewColumn>
-                                            <GridViewColumn Header="方法" Width="70">
-                                                <GridViewColumn.CellTemplate>
-                                                    <DataTemplate><TextBlock Style="{StaticResource MonoCell}" Text="{Binding Method}" /></DataTemplate>
-                                                </GridViewColumn.CellTemplate>
-                                            </GridViewColumn>
-                                            <GridViewColumn x:Name="PathColumn" Header="路徑" Width="240">
-                                                <GridViewColumn.CellTemplate>
-                                                    <DataTemplate><TextBlock Style="{StaticResource MonoCell}" Text="{Binding Path}" /></DataTemplate>
-                                                </GridViewColumn.CellTemplate>
-                                            </GridViewColumn>
-                                            <GridViewColumn Header="HTTP 狀態" Width="92" CellTemplate="{StaticResource StatusBadge}" />
-                                            <GridViewColumn Header="耗時 (ms)" Width="84" HeaderContainerStyle="{StaticResource RightHeader}">
-                                                <GridViewColumn.CellTemplate>
-                                                    <DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Duration}" /></DataTemplate>
-                                                </GridViewColumn.CellTemplate>
-                                            </GridViewColumn>
-                                            <GridViewColumn Header="行號" Width="62" HeaderContainerStyle="{StaticResource RightHeader}">
-                                                <GridViewColumn.CellTemplate>
-                                                    <DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Line}" /></DataTemplate>
-                                                </GridViewColumn.CellTemplate>
-                                            </GridViewColumn>
-                                        </GridView>
-                                    </ListView.View>
-                                </ListView>
+                                <!-- 條件列佔去高度後，很矮的視窗改為整頁捲動，清單保留數列可見。 -->
+                                <ScrollViewer x:Name="RequestScroll" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                              SizeChanged="OnRequestAreaChanged">
+                                    <DockPanel x:Name="RequestArea">
+                                        <Border x:Name="ConditionBar" DockPanel.Dock="Top" Padding="14,5" BorderBrush="{DynamicResource Border}" BorderThickness="0,0,0,1"
+                                                SizeChanged="OnRequestAreaChanged" IsVisibleChanged="OnConditionBarVisibleChanged"
+                                                Visibility="{Binding ShowsConditions, Converter={StaticResource Visible}}">
+                                            <WrapPanel ButtonBase.Click="OnConditionClick">
+                                                <WrapPanel.Resources>
+                                                    <Style x:Key="ConditionTag" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                        <Setter Property="Padding" Value="8,3" />
+                                                        <Setter Property="Margin" Value="3" />
+                                                        <Setter Property="MaxWidth" Value="420" />
+                                                        <Setter Property="Background" Value="{DynamicResource Selection}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource SelectionText}" />
+                                                    </Style>
+                                                    <DataTemplate x:Key="RemovableTag">
+                                                        <DockPanel>
+                                                            <Path DockPanel.Dock="Right" Style="{StaticResource Icon}" Data="{StaticResource CloseIcon}" Width="9" Height="9" Margin="7,0,0,0" />
+                                                            <TextBlock Text="{Binding}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </WrapPanel.Resources>
+                                                <Button x:Name="ReturnButton" Content="返回分析" Command="{Binding ReturnToAnalysisCommand}" Padding="9,3" FontSize="13" Margin="0,3,6,3" />
+                                                <Button x:Name="UriConditionButton" Style="{StaticResource ConditionTag}" Command="{Binding Analysis.RemoveUriCommand}"
+                                                        Content="{Binding Analysis.UriTag}" ContentTemplate="{StaticResource RemovableTag}" ToolTip="{Binding Analysis.UriTag}"
+                                                        AutomationProperties.Name="{Binding Analysis.UriTag, StringFormat=移除 {0}}"
+                                                        Visibility="{Binding Analysis.HasUri, Converter={StaticResource Visible}}" />
+                                                <Button x:Name="StatusConditionButton" Style="{StaticResource ConditionTag}" Command="{Binding Analysis.RemoveStatusCommand}"
+                                                        Content="{Binding Analysis.StatusTag}" ContentTemplate="{StaticResource RemovableTag}" ToolTip="{Binding Analysis.StatusTag}"
+                                                        AutomationProperties.Name="{Binding Analysis.StatusTag, StringFormat=移除 {0}}"
+                                                        Visibility="{Binding Analysis.HasStatus, Converter={StaticResource Visible}}" />
+                                                <Button x:Name="PeriodConditionButton" Style="{StaticResource ConditionTag}" Command="{Binding Analysis.ClearPeriodCommand}"
+                                                        Content="{Binding Analysis.PeriodTag}" ContentTemplate="{StaticResource RemovableTag}" ToolTip="{Binding Analysis.PeriodTag}"
+                                                        AutomationProperties.Name="{Binding Analysis.PeriodTag, StringFormat=移除 {0}}"
+                                                        Visibility="{Binding Analysis.HasPeriod, Converter={StaticResource Visible}}" />
+                                                <Button x:Name="ClearConditionsInListButton" Content="清除分析條件" Command="{Binding Analysis.ClearConditionsCommand}" Padding="9,3" FontSize="13" Margin="3"
+                                                        Visibility="{Binding Analysis.HasConditions, Converter={StaticResource Visible}}" />
+                                            </WrapPanel>
+                                        </Border>
+                                        <ListView x:Name="RequestList" ItemsSource="{Binding Requests}" SelectedItem="{Binding SelectedRequest}"
+                                                  AutomationProperties.Name="請求清單" PreviewKeyDown="OnListKeyDown" PreviewMouseLeftButtonUp="OnListClick"
+                                                  SizeChanged="OnListSizeChanged">
+                                            <ListView.View>
+                                                <GridView AllowsColumnReorder="False">
+                                                    <GridViewColumn Header="時間" Width="156">
+                                                        <GridViewColumn.CellTemplate>
+                                                            <DataTemplate><TextBlock Style="{StaticResource MonoCell}" Text="{Binding Time}" /></DataTemplate>
+                                                        </GridViewColumn.CellTemplate>
+                                                    </GridViewColumn>
+                                                    <GridViewColumn Header="主機" Width="100">
+                                                        <GridViewColumn.CellTemplate>
+                                                            <DataTemplate><TextBlock Style="{StaticResource Cell}" Text="{Binding Host}" ToolTip="{Binding Host}" /></DataTemplate>
+                                                        </GridViewColumn.CellTemplate>
+                                                    </GridViewColumn>
+                                                    <GridViewColumn Header="方法" Width="70">
+                                                        <GridViewColumn.CellTemplate>
+                                                            <DataTemplate><TextBlock Style="{StaticResource MonoCell}" Text="{Binding Method}" /></DataTemplate>
+                                                        </GridViewColumn.CellTemplate>
+                                                    </GridViewColumn>
+                                                    <GridViewColumn x:Name="PathColumn" Header="路徑" Width="240">
+                                                        <GridViewColumn.CellTemplate>
+                                                            <DataTemplate><TextBlock Style="{StaticResource MonoCell}" Text="{Binding Path}" /></DataTemplate>
+                                                        </GridViewColumn.CellTemplate>
+                                                    </GridViewColumn>
+                                                    <GridViewColumn Header="HTTP 狀態" Width="92" CellTemplate="{StaticResource StatusBadge}" />
+                                                    <GridViewColumn Header="耗時 (ms)" Width="84" HeaderContainerStyle="{StaticResource RightHeader}">
+                                                        <GridViewColumn.CellTemplate>
+                                                            <DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Duration}" /></DataTemplate>
+                                                        </GridViewColumn.CellTemplate>
+                                                    </GridViewColumn>
+                                                    <GridViewColumn Header="行號" Width="62" HeaderContainerStyle="{StaticResource RightHeader}">
+                                                        <GridViewColumn.CellTemplate>
+                                                            <DataTemplate><TextBlock Style="{StaticResource NumberCell}" Text="{Binding Line}" /></DataTemplate>
+                                                        </GridViewColumn.CellTemplate>
+                                                    </GridViewColumn>
+                                                </GridView>
+                                            </ListView.View>
+                                        </ListView>
+                                    </DockPanel>
+                                </ScrollViewer>
                             </TabItem>
                             <TabItem AutomationProperties.Name="{Binding IssueCount, StringFormat=解析問題 {0} 筆}">
                                 <TabItem.Header>
@@ -270,11 +312,13 @@
                                    Visibility="{Binding IsListTab, Converter={StaticResource Visible}}" />
 
                         <!-- 載入、失敗與無資料 -->
-                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                            <TextBlock Text="正在載入…" Style="{StaticResource MutedText}" Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" />
+                        <StackPanel x:Name="PageState" VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock Text="正在載入…" Style="{StaticResource MutedText}" HorizontalAlignment="Center" Visibility="{Binding IsLoading, Converter={StaticResource Visible}}" />
+                            <Button x:Name="CancelPageButton" Content="取消查詢" TabIndex="2" Command="{Binding CancelPageCommand}" Click="OnCancelPageClick" HorizontalAlignment="Center" Margin="0,8,0,0"
+                                    Visibility="{Binding CanCancelPage, Converter={StaticResource Visible}}" />
                             <TextBlock Text="{Binding EmptyText}" Style="{StaticResource MutedText}" Visibility="{Binding IsPageEmpty, Converter={StaticResource Visible}}" />
                             <StackPanel Visibility="{Binding LoadFailed, Converter={StaticResource Visible}}">
-                                <TextBlock Text="無法載入這一頁。" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding LoadFailedText}" HorizontalAlignment="Center" />
                                 <Button x:Name="RetryPageButton" Content="重試" TabIndex="2" Command="{Binding RetryPageCommand}" Click="OnRetryPageClick" HorizontalAlignment="Center" Margin="0,10,0,0" />
                             </StackPanel>
                         </StackPanel>

@@ -16,6 +16,7 @@ public sealed class ExplorerViewModel : ObservableObject
 
     private readonly ILogQueryService _queries;
     private readonly SessionSummary _session;
+    private readonly IAnalysisQueryService? _matches;
 
     private CancellationTokenSource _pageCancellation = new();
     private CancellationTokenSource _detailCancellation = new();
@@ -26,6 +27,10 @@ public sealed class ExplorerViewModel : ObservableObject
     private int _pageNumber = 1;
     private bool _isLoading;
     private bool _loadFailed;
+    private bool _isCanceled;
+    private bool _isFromAnalysis;
+    // 由請求頁取得的符合筆數。條件或來源改變後為 null。
+    private long? _matchTotal;
     private IReadOnlyList<RequestRowViewModel> _requests = [];
     private IReadOnlyList<IssueRowViewModel> _issues = [];
     private RowViewModel? _selectedRow;
@@ -39,22 +44,36 @@ public sealed class ExplorerViewModel : ObservableObject
         TimeZone = timeZone;
         TimeZone.Changed += ShowTimes;
         Selection = new(session.Sources);
+        _matches = analysis;
         Analysis = analysis is null ? null : new(analysis, session, Selection, timeZone);
         _tab = RequestCount == 0 && IssueCount > 0 ? ExplorerTab.Issues : ExplorerTab.Requests;
 
         PreviousPageCommand = new(() => GoToPage(_pageNumber - 1), () => _pageNumber > 1);
         NextPageCommand = new(() => GoToPage(_pageNumber + 1), () => _pageNumber < PageCount);
         RetryPageCommand = new(() => _ = LoadPageAsync(), () => _loadFailed);
+        CancelPageCommand = new(CancelPage, () => CanCancelPage);
+        ReturnToAnalysisCommand = new(() => Tab = ExplorerTab.Analysis, () => HasAnalysis);
         OpenDetailCommand = new(OpenDetail, () => _selectedRow is not null);
         CloseDetailCommand = new(CloseDetail, () => _detail is not null);
         RetryDetailCommand = new(OpenDetail, () => _selectedRow is not null);
         ToggleSourcePanelCommand = new(() => IsSourcePanelOpen = !IsSourcePanelOpen);
         Selection.Changed += () =>
         {
-            Raise(nameof(RequestCount), nameof(IssueCount));
+            _matchTotal = null;
+            Raise(nameof(IssueCount));
             Analysis?.OnSourcesChanged();
             GoToPage(1);
         };
+        if (Analysis is not null)
+        {
+            Analysis.ConditionsChanged += OnConditionsChanged;
+            Analysis.SummaryChanged += RaiseRequestCount;
+            Analysis.ViewMatchesRequested += () =>
+            {
+                _isFromAnalysis = true;
+                Tab = ExplorerTab.Requests;
+            };
+        }
 
         if (!IsSessionEmpty)
         {
@@ -77,8 +96,16 @@ public sealed class ExplorerViewModel : ObservableObject
     /// <summary>目前是請求或解析問題清單。</summary>
     public bool IsListTab => !IsAnalysisTab;
 
-    /// <summary>分析條件尚未與清單連動，明示清單的範圍。</summary>
-    public string ListScopeText => HasAnalysis ? "只依來源，不套用分析條件" : "";
+    /// <summary>請求頁套用分析條件，解析問題頁只依來源。明示清單的範圍。</summary>
+    public string ListScopeText => !HasAnalysis ? ""
+        : _tab == ExplorerTab.Issues ? "只依來源，不套用分析條件"
+        : IsFiltered ? "已套用分析條件"
+        : "";
+
+    /// <summary>請求頁上方顯示條件與返回。由分析頁開啟時，即使條件已清除也可返回。</summary>
+    public bool ShowsConditions => _tab == ExplorerTab.Requests && HasAnalysis && (IsFiltered || _isFromAnalysis);
+
+    private bool IsFiltered => Analysis is { HasConditions: true };
 
     public string ImportedText => $"已匯入 {_session.Sources.Count} 個檔案";
 
@@ -137,7 +164,9 @@ public sealed class ExplorerViewModel : ObservableObject
         {
             if (Set(ref _tab, value))
             {
+                _isFromAnalysis &= _tab != ExplorerTab.Analysis;
                 Raise(nameof(TabIndex), nameof(SortText), nameof(IsAnalysisTab), nameof(IsListTab));
+                RaiseConditions();
                 GoToPage(1);
                 if (IsAnalysisTab)
                 {
@@ -163,7 +192,16 @@ public sealed class ExplorerViewModel : ObservableObject
         }
     }
 
-    public long RequestCount => Selection.RequestCount;
+    /// <summary>所選來源中符合分析條件的請求。尚未查出時為 0，畫面使用 <see cref="RequestCountText"/>。</summary>
+    public long RequestCount => KnownRequestCount ?? 0;
+
+    public string RequestCountText => KnownRequestCount is { } count ? DisplayText.Grouped(count) : "…";
+
+    public string RequestTabName => KnownRequestCount is { } count ? $"請求 {count} 筆" : "請求，筆數尚未完成";
+
+    private long? KnownRequestCount => !IsFiltered || Selection.Scope.IsNone
+        ? Selection.RequestCount
+        : _matchTotal ?? Analysis!.Summary.Value?.Matches.Requests;
 
     public long IssueCount => Selection.IssueCount;
 
@@ -173,23 +211,33 @@ public sealed class ExplorerViewModel : ObservableObject
 
     public bool IsLoading { get => _isLoading; private set => Set(ref _isLoading, value); }
 
+    /// <summary>失敗或由使用者取消，可重試。</summary>
     public bool LoadFailed { get => _loadFailed; private set => Set(ref _loadFailed, value); }
+
+    public string LoadFailedText => _isCanceled ? "已取消查詢，這一頁尚未完成。" : "無法載入這一頁。";
+
+    /// <summary>套用分析條件的查詢可能較久，提供取消。</summary>
+    public bool CanCancelPage => _isLoading && _tab == ExplorerTab.Requests && IsFiltered;
 
     public bool IsPageEmpty => IsListTab && !_isLoading && !_loadFailed && Total == 0;
 
     public string EmptyText => Selection.Scope.IsNone
         ? "尚未選取來源，請勾選檔案或清除篩選。"
+        : _tab == ExplorerTab.Requests && IsFiltered ? "沒有符合分析條件的請求。"
         : _tab == ExplorerTab.Requests ? "所選來源沒有請求。" : "所選來源沒有解析問題。";
 
     public string SortText => _tab == ExplorerTab.Requests ? "依時間合併 ↑" : "依來源與行號";
 
     public int PageNumber => _pageNumber;
 
-    public string PageText => $"{(Total == 0 ? 0 : _pageNumber)} / {PageCount}";
+    public string PageText => Total is null ? "" : $"{(Total == 0 ? 0 : _pageNumber)} / {PageCount}";
 
-    public string RangeText => Total == 0
-        ? "0 筆"
-        : $"{DisplayText.Grouped((_pageNumber - 1L) * PageSize + 1)}–{DisplayText.Grouped(Math.Min((long)_pageNumber * PageSize, Total))} / {DisplayText.Grouped(Total)} 筆";
+    public string RangeText => Total switch
+    {
+        null => "",
+        0 => "0 筆",
+        { } total => $"{DisplayText.Grouped((_pageNumber - 1L) * PageSize + 1)}–{DisplayText.Grouped(Math.Min((long)_pageNumber * PageSize, total))} / {DisplayText.Grouped(total)} 筆",
+    };
 
     public RequestRowViewModel? SelectedRequest
     {
@@ -234,6 +282,11 @@ public sealed class ExplorerViewModel : ObservableObject
 
     public RelayCommand RetryPageCommand { get; }
 
+    public RelayCommand CancelPageCommand { get; }
+
+    /// <summary>回到分析頁。條件、分組頁碼與選取都保留。</summary>
+    public RelayCommand ReturnToAnalysisCommand { get; }
+
     public RelayCommand OpenDetailCommand { get; }
 
     public RelayCommand CloseDetailCommand { get; }
@@ -242,14 +295,15 @@ public sealed class ExplorerViewModel : ObservableObject
 
     public RelayCommand ToggleSourcePanelCommand { get; }
 
-    private long Total => _tab switch
+    /// <summary>目前清單的總筆數，尚未查出時為 <see langword="null"/>。</summary>
+    private long? Total => _tab switch
     {
-        ExplorerTab.Requests => RequestCount,
+        ExplorerTab.Requests => KnownRequestCount,
         ExplorerTab.Issues => IssueCount,
         _ => 0,
     };
 
-    private long PageCount => (Total + PageSize - 1) / PageSize;
+    private long PageCount => ((Total ?? 0) + PageSize - 1) / PageSize;
 
     /// <summary>被新的工作階段取代時呼叫。之後回來的查詢結果都會捨棄。</summary>
     internal void Deactivate()
@@ -277,6 +331,37 @@ public sealed class ExplorerViewModel : ObservableObject
         return current = new();
     }
 
+    private void OnConditionsChanged()
+    {
+        _matchTotal = null;
+        RaiseConditions();
+        if (_tab == ExplorerTab.Requests)
+        {
+            GoToPage(1);
+        }
+    }
+
+    private void RaiseConditions()
+    {
+        Raise(nameof(ShowsConditions), nameof(ListScopeText));
+        RaiseRequestCount();
+    }
+
+    private void RaiseRequestCount()
+    {
+        Raise(nameof(RequestCount), nameof(RequestCountText), nameof(RequestTabName));
+        RaisePageState();
+    }
+
+    private void CancelPage()
+    {
+        Restart(ref _pageCancellation);
+        _isCanceled = true;
+        LoadFailed = true;
+        IsLoading = false;
+        RaisePageState();
+    }
+
     private void GoToPage(int number)
     {
         _pageNumber = number;
@@ -290,12 +375,19 @@ public sealed class ExplorerViewModel : ObservableObject
         Select(null);
         Requests = [];
         Issues = [];
+        _isCanceled = false;
         LoadFailed = false;
         IsLoading = IsListTab && !Selection.Scope.IsNone;
-        RaisePageState();
+        RaiseRequestCount();
         if (!IsLoading)
         {
             return;
+        }
+
+        if (_tab == ExplorerTab.Issues && KnownRequestCount is null)
+        {
+            // 解析問題頁不受分析條件影響，但請求頁籤仍要顯示符合筆數。
+            Analysis!.EnsureSummary();
         }
 
         try
@@ -303,9 +395,13 @@ public sealed class ExplorerViewModel : ObservableObject
             var query = new PageQuery(_session.Id, Selection.Scope, _pageNumber, PageSize);
             if (_tab == ExplorerTab.Requests)
             {
-                var page = await _queries.GetRequestsAsync(query, current.Token);
+                var filtered = IsFiltered;
+                var page = filtered
+                    ? await _matches!.GetMatchesAsync(new(Analysis!.Criteria, _pageNumber, PageSize), current.Token)
+                    : await _queries.GetRequestsAsync(query, current.Token);
                 if (current == _pageCancellation)
                 {
+                    _matchTotal = filtered ? page.TotalCount : null;
                     Requests = [.. page.Items.Select(r => new RequestRowViewModel(r, Selection.Info(r.Key.SourceId), TimeZone.Zone))];
                 }
             }
@@ -330,16 +426,18 @@ public sealed class ExplorerViewModel : ObservableObject
         if (current == _pageCancellation)
         {
             IsLoading = false;
-            RaisePageState();
+            RaiseRequestCount();
         }
     }
 
     private void RaisePageState()
     {
-        Raise(nameof(PageNumber), nameof(PageText), nameof(RangeText), nameof(IsPageEmpty), nameof(EmptyText));
+        Raise(nameof(PageNumber), nameof(PageText), nameof(RangeText), nameof(IsPageEmpty), nameof(EmptyText),
+            nameof(LoadFailedText), nameof(CanCancelPage));
         PreviousPageCommand.Refresh();
         NextPageCommand.Refresh();
         RetryPageCommand.Refresh();
+        CancelPageCommand.Refresh();
     }
 
     private void Select(RowViewModel? row)

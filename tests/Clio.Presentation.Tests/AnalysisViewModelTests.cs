@@ -603,6 +603,12 @@ public partial class AnalysisViewModelTests
             return Groups[^1].Result.Task;
         }
 
-        public Task<Page<RequestSummary>> GetMatchesAsync(MatchQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public List<(MatchQuery Query, TaskCompletionSource<Page<RequestSummary>> Result, CancellationToken Token)> Matches { get; } = [];
+
+        public Task<Page<RequestSummary>> GetMatchesAsync(MatchQuery query, CancellationToken cancellationToken)
+        {
+            Matches.Add((query, new(), cancellationToken));
+            return Matches[^1].Result.Task;
+        }
     }
 }
