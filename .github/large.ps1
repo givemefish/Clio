@@ -45,7 +45,8 @@ function Shot($name) {
 }
 function Keys($k) { [Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 800 }
 $p = Start-Process (Get-ChildItem src/Clio.Desktop/bin/Release -Recurse -Filter Clio.exe)[0].FullName -PassThru
-Start-Sleep 4
+for ($i = 0; $i -lt 120 -and $p.MainWindowHandle -eq 0; $i++) { Start-Sleep -Milliseconds 250; $p.Refresh() }
+Start-Sleep 2
 $window = $p.MainWindowHandle
 [Ui]::SetForegroundWindow($window) | Out-Null
 $root = [Windows.Automation.AutomationElement]::FromHandle($window)
